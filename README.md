@@ -172,3 +172,26 @@ git push -u origin feature/نام-تغییر  # سپس Pull Request و ادغا�
 git pull origin main
 docker compose up -d --build
 ```
+
+### نسخه‌ها و بازگشت (Rollback)
+
+برای هر نسخهٔ پایدار یک تگ می‌زنیم تا همیشه بتوانیم به آن برگردیم:
+
+```bash
+git tag -a v1.2.0 -m "توضیح نسخه"
+git push origin v1.2.0
+```
+
+فهرست نسخه‌ها: `git tag -l` یا صفحهٔ Tags در گیت‌هاب.
+
+اگر نسخهٔ جدید مشکل داشت، روی سرور به نسخهٔ قبلی برگردید:
+
+```bash
+git fetch --tags
+git checkout v1.1.0
+docker compose up -d --build
+```
+
+برای برگشت به آخرین نسخهٔ `main`: `git checkout main && git pull origin main`.
+
+پیش از هر بازگشت، از دیتابیس بکاپ بگیرید (بخش «بکاپ» در بالا).
