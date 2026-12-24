@@ -74,6 +74,36 @@
 
 <section class="panel">
   <div class="panel-head">
+    <h2>پشتیبانی‌های این مشتری ({{ customer_support_tickets|length }})</h2>
+    {% if perms.get('support') == 'write' %}<a class="btn" href="/support/new">درخواست پشتیبانی</a>{% endif %}
+  </div>
+  {% if not can_view_support %}
+  <p class="muted">شما دسترسی مشاهدهٔ پشتیبانی را ندارید.</p>
+  {% elif customer_support_tickets %}
+  <table>
+    <thead><tr><th>#</th><th>سرویس</th><th>موضوع</th><th>وضعیت</th><th>ثبت‌کننده</th><th>تاریخ ثبت</th><th>نتیجه</th><th></th></tr></thead>
+    <tbody>
+    {% for t in customer_support_tickets %}
+      <tr>
+        <td>{{ t.id }}</td>
+        <td>{% if t.service %}{% if perms.get('services') %}<a href="{{ svc_base }}/{{ t.service_id }}"><code>{{ t.service.code }}</code></a>{% else %}<code>{{ t.service.code }}</code>{% endif %}{% else %}—{% endif %}</td>
+        <td>{{ t.subject or '—' }}</td>
+        <td><span class="badge {{ 'badge-on' if t.status == 'resolved' else 'badge-off' }}">{{ t.status_label }}</span></td>
+        <td>{{ t.employee.full_name or t.employee.username if t.employee else '—' }}</td>
+        <td>{{ t.created_at|jalali_datetime }}</td>
+        <td>{{ t.result or '—' }}</td>
+        <td class="actions"><a href="/support/{{ t.id }}">مشاهده</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">برای سرویس‌های این مشتری درخواست پشتیبانی ثبت نشده است.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
     <h2>تیکت‌های این مشتری ({{ customer_tickets|length }})</h2>
     {% if perms.get('tickets') == 'write' %}<a class="btn" href="/tickets/new?customer_id={{ customer.id }}">تیکت جدید</a>{% endif %}
   </div>

@@ -60,4 +60,32 @@
     </div>
   </section>
 </div>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>تاریخچهٔ پشتیبانی این سرویس ({{ support_tickets|length }})</h2>
+  </div>
+  {% if not can_view_support %}
+  <p class="muted">شما دسترسی مشاهدهٔ پشتیبانی را ندارید.</p>
+  {% elif support_tickets %}
+  <table>
+    <thead><tr><th>تاریخ</th><th>موضوع</th><th>وضعیت</th><th>ثبت‌کننده</th><th>نتیجه</th><th>اقدامات</th><th></th></tr></thead>
+    <tbody>
+    {% for t in support_tickets %}
+      <tr>
+        <td>{{ t.created_at|jalali_datetime }}</td>
+        <td>{{ t.subject or '—' }}</td>
+        <td><span class="badge {{ 'badge-on' if t.status == 'resolved' else 'badge-off' }}">{{ t.status_label }}</span></td>
+        <td>{{ t.employee.full_name or t.employee.username if t.employee else '—' }}</td>
+        <td>{{ t.result or '—' }}</td>
+        <td>{{ t.actions_taken or '—' }}</td>
+        <td class="actions"><a href="/support/{{ t.id }}">مشاهده</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">برای این سرویس درخواست پشتیبانی ثبت نشده است.</p>
+  {% endif %}
+</section>
 {% endblock %}

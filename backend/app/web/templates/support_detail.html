@@ -53,15 +53,18 @@
 </section>
 
 <section class="panel">
-  <h2>سنسورهای مانیتورینگ</h2>
+  <h2>دستگاه‌ها و سنسورهای مانیتورینگ</h2>
   {% if latest.snapshot.targets %}
   {% for target in latest.snapshot.targets %}
   <details {% if loop.first %}open{% endif %} style="margin-bottom: 12px">
     <summary>
-      {{ target.label }} · <code>{{ target.ip }}</code> · {{ target.sensor_count }} سنسور
+      {{ target.label }} · <code>{{ target.ip }}</code>
+      {% if target.devices %}· {{ target.devices|length }} دستگاه{% endif %}
+      · {{ target.sensor_count }} سنسور
       {% if target.down %} · <span style="color: var(--red)">{{ target.down }} قطع</span>{% endif %}
       {% if target.warning %} · <span style="color: var(--orange)">{{ target.warning }} هشدار</span>{% endif %}
     </summary>
+    {% if target.devices %}<p class="muted">دستگاه‌ها: {{ target.devices|join('، ') }}</p>{% endif %}
     {% if target.sensors %}
     <table>
       <thead><tr><th>سنسور</th><th>دستگاه</th><th>وضعیت</th><th>آخرین مقدار</th><th>پیام</th></tr></thead>
@@ -83,7 +86,7 @@
   </details>
   {% endfor %}
   {% else %}
-  <p class="muted">برای این سرویس IP قابل بررسی (Station/AP) ثبت نشده است.</p>
+  <p class="muted">برای این سرویس IP ثبت‌شده‌ای وجود ندارد.</p>
   {% endif %}
 </section>
 {% else %}

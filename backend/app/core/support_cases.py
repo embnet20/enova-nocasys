@@ -1,8 +1,8 @@
 """فرایند پشتیبانی مبتنی بر سرویس.
 
-برای یک سرویس ثبت‌شده درخواست پشتیبانی باز می‌شود، وضعیت سنسورهای مانیتورینگ
-روی IP رادیو مشتری (Station) و رادیو AP (و تجهیزات پاپ سایت) از PRTG خوانده
-می‌شود، مدل هوش مصنوعی وضعیت را با توجه به تاریخچهٔ پشتیبانی تحلیل می‌کند و
+برای یک سرویس ثبت‌شده درخواست پشتیبانی باز می‌شود، وضعیت دستگاه‌ها و سنسورهای
+مانیتورینگ روی همهٔ IPهای ثبت‌شدهٔ همان سرویس (Station، رادیو AP و IPهای
+استاتیک) از PRTG خوانده می‌شود، مدل هوش مصنوعی وضعیت را با توجه به تاریخچهٔ پشتیبانی تحلیل می‌کند و
 همان لحظه در دیتابیس ذخیره می‌شود. نتیجهٔ نهایی و اقدامات انجام‌شده نیز پس از
 بررسی توسط کارشناس ثبت و برای پشتیبانی‌های بعدی نگه داشته می‌شود.
 """
@@ -55,30 +55,21 @@ SYSTEM_PROMPT = (
 # اهداف بررسی (IPهای ثبت‌شده)
 # ---------------------------------------------------------------------------
 def service_targets(service: Service) -> list[dict]:
-    """IPهای قابل بررسی برای یک سرویس: رادیو مشتری، رادیو AP و تجهیزات پاپ سایت."""
+    """IPهای ثبت‌شده روی همین سرویس: رادیو مشتری، رادیو AP و IPهای استاتیک."""
     targets: list[dict] = []
     seen: set[str] = set()
 
-    def add(role: str, label: str, ip: str, source: str = "") -> None:
+    def add(role: str, label: str, ip: str, source: str = "سرویس") -> None:
         ip = (ip or "").strip()
         if not ip or ip in seen:
             return
         seen.add(ip)
         targets.append({"role": role, "label": label, "ip": ip, "source": source})
 
-    pop_site = service.pop_site
-    add("station", "رادیو مشتری (Station)", service.station_ip, "سرویس")
-    fallback_ap = pop_site.ip_ap if pop_site else ""
-    add(
-        "ap",
-        "رادیو AP",
-        service.ap_ip or fallback_ap,
-        "سرویس" if service.ap_ip else "پاپ سایت",
-    )
-    if pop_site:
-        add("pop_ap", "پاپ سایت — AP", pop_site.ip_ap, "پاپ سایت")
-        add("pop_station", "پاپ سایت — Station", pop_site.ip_station, "پاپ سایت")
-        add("pop_switch", "پاپ سایت — Switch", pop_site.ip_switch, "پاپ سایت")
+    add("station", "رادیو مشتری (Station)", service.station_ip)
+    add("ap", "رادیو AP", service.ap_ip)
+    for row in service.static_ips:
+        add("static", "IP استاتیک سرویس", row.ip, "IP استاتیک")
     return targets
 
 
@@ -125,12 +116,15 @@ async def collect_snapshot(service: Service) -> dict:
                 rows = []
                 snapshot["errors"].append(f"{target['label']} ({target['ip']}): {exc}")
             sensors = [_normalize_sensor(row) for row in rows]
+        devices = sorted({row["device"] for row in sensors if row["device"]})
         down = sum(1 for row in sensors if row["status_code"] == "5")
         warning = sum(1 for row in sensors if row["status_code"] == "4")
         snapshot["targets"].append(
             {
                 **target,
                 "sensors": sensors,
+                "devices": devices,
+                "device_count": len(devices),
                 "sensor_count": len(sensors),
                 "down": down,
                 "warning": warning,
@@ -139,6 +133,7 @@ async def collect_snapshot(service: Service) -> dict:
 
     snapshot["totals"] = {
         "targets": len(snapshot["targets"]),
+        "devices": sum(t["device_count"] for t in snapshot["targets"]),
         "sensors": sum(t["sensor_count"] for t in snapshot["targets"]),
         "down": sum(t["down"] for t in snapshot["targets"]),
         "warning": sum(t["warning"] for t in snapshot["targets"]),
@@ -238,6 +233,20 @@ def previous_tickets(
     if exclude_id is not None:
         query = query.filter(SupportTicket.id != exclude_id)
     return query.order_by(SupportTicket.id.desc()).limit(limit).all()
+
+
+def customer_tickets(
+    db: Session, customer_id: int, limit: int = 100
+) -> list[SupportTicket]:
+    """درخواست‌های پشتیبانی همهٔ سرویس‌های یک مشتری."""
+    return (
+        db.query(SupportTicket)
+        .join(Service, SupportTicket.service_id == Service.id)
+        .filter(Service.customer_id == customer_id)
+        .order_by(SupportTicket.id.desc())
+        .limit(limit)
+        .all()
+    )
 
 
 def _history_payload(rows: list[SupportTicket]) -> list[dict]:
