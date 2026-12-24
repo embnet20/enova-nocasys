@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}مشتریان — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+{% set base = '/admin/customers' if can_edit else '/agent/customers' %}
+<div class="page-head">
+  <h1>مشتریان</h1>
+  {% if can_edit %}<a class="btn" href="/admin/customers/new">مشتری جدید</a>{% endif %}
+</div>
+
+<form class="filters" method="get" action="{{ base }}">
+  <input type="text" name="q" value="{{ q }}" placeholder="جستجو: کد، نام، موبایل، شناسه ملی…">
+  <select name="type">
+    <option value="">همهٔ انواع</option>
+    {% for key, label in CUSTOMER_TYPE_LABELS.items() %}
+    <option value="{{ key }}" {% if type == key %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <select name="status">
+    <option value="">همهٔ وضعیت‌ها</option>
+    {% for key, label in CUSTOMER_STATUS_LABELS.items() %}
+    <option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">فیلتر</button>
+  {% if q or type or status %}<a class="btn-ghost" href="{{ base }}">حذف فیلترها</a>{% endif %}
+</form>
+
+{% if customers %}
+<table>
+  <thead>
+    <tr><th>کد</th><th>نوع</th><th>نام</th><th>تماس</th><th>شناسه ملی / کد ملی</th><th>سرویس‌ها</th><th>وضعیت</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for c in customers %}
+    <tr>
+      <td><code>{{ c.code }}</code></td>
+      <td><span class="badge {{ 'badge-legal' if c.type == 'legal' else 'badge-individual' }}">{{ c.type_label }}</span></td>
+      <td><a href="{{ base }}/{{ c.id }}">{{ c.display_name }}</a></td>
+      <td>{{ c.mobile or c.phone or '—' }}</td>
+      <td>{{ c.national_id or '—' }}</td>
+      <td>{{ c.services|length }}</td>
+      <td><span class="status-{{ c.status }}">{{ CUSTOMER_STATUS_LABELS.get(c.status, c.status) }}</span></td>
+      <td class="actions">
+        <a href="{{ base }}/{{ c.id }}">مشاهده</a>
+        {% if can_edit %}<a href="/admin/customers/{{ c.id }}/edit">ویرایش</a>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">مشتری‌ای با این مشخصات پیدا نشد.</p>
+{% endif %}
+{% endblock %}

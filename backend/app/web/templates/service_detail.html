@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}سرویس {{ service.code }} — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+{% set base = '/admin' if can_edit else '/agent' %}
+{% if saved %}<p class="ok box">سرویس با موفقیت ذخیره شد.</p>{% endif %}
+<div class="page-head">
+  <h1>سرویس {{ service.code }}</h1>
+  <a class="btn" href="/support/new?service_id={{ service.id }}">درخواست پشتیبانی</a>
+  {% if can_edit %}<a class="btn-ghost" href="/admin/services/{{ service.id }}/edit">ویرایش سرویس</a>{% endif %}
+  <a class="btn-ghost" href="{{ base }}/services">بازگشت</a>
+</div>
+
+<section class="panel">
+  <h2>اطلاعات سرویس</h2>
+  <div class="detail-grid">
+    <div><span>کد سرویس</span><strong>{{ service.code }}</strong></div>
+    <div><span>مشتری</span><strong><a href="{{ base }}/customers/{{ service.customer_id }}">{{ service.customer.display_name if service.customer else '—' }}</a></strong></div>
+    <div><span>پاپ سایت</span><strong>{% if service.pop_site %}<a href="{{ base }}/pop-sites/{{ service.pop_site_id }}">{{ service.pop_site.name }}</a>{% else %}—{% endif %}</strong></div>
+    <div><span>شماره بایگانی</span><strong>{{ service.archive_no or '—' }}</strong></div>
+    <div><span>فیزیک قرارداد</span><strong>{{ service.contract_physical or '—' }}</strong></div>
+    <div><span>بستر ارتباطی</span><strong>{{ service.medium or '—' }}</strong></div>
+    <div><span>نوع سرویس</span><strong>{{ service.service_type or '—' }}</strong></div>
+    <div><span>پهنای باند</span><strong>{{ service.bandwidth_mbps }} مگ</strong></div>
+    <div><span>تعداد IP</span><strong>{{ service.ip_count }}</strong></div>
+    <div><span>شروع سرویس</span><strong>{{ service.start_date or '—' }}</strong></div>
+    <div><span>ریسلر</span><strong>{{ service.reseller or '—' }}</strong></div>
+    <div><span>شماره فرم</span><strong>{{ service.form_no or '—' }}</strong></div>
+    <div><span>تاریخ ایجاد</span><strong>{{ service.created_at.strftime('%Y-%m-%d %H:%M') if service.created_at else '—' }}</strong></div>
+    <div class="wide"><span>آدرس</span><strong>{{ service.address or '—' }}</strong></div>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="panel">
+    <h2>شبکه و تجهیزات</h2>
+    <div class="detail-grid">
+      <div><span>IP Station</span><strong>{{ service.station_ip or '—' }}</strong></div>
+      <div><span>IP AP</span><strong>{{ service.ap_ip or '—' }}</strong></div>
+      <div><span>Radio Station Model</span><strong>{{ service.radio_model or '—' }}</strong></div>
+      <div><span>AP مالکیت</span><strong>{{ service.ap_owner or '—' }}</strong></div>
+      <div><span>Station مالکیت</span><strong>{{ service.station_owner or '—' }}</strong></div>
+      <div class="wide"><span>IPهای استاتیک</span>
+        <strong>
+          {% if service.static_ip_list %}
+            {% for ip in service.static_ip_list %}<span class="chip">{{ ip }}</span>{% endfor %}
+          {% else %}—{% endif %}
+        </strong>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>تأییدها</h2>
+    <div class="detail-grid">
+      <div><span>تأیید فنی</span><strong>{{ '✔ تأیید شده' if service.technical_approved else '✘ در انتظار' }}</strong></div>
+      <div><span>تأییدیه فروش</span><strong>{{ '✔ تأیید شده' if service.sales_approved else '✘ در انتظار' }}</strong></div>
+      <div><span>تأیید مالی</span><strong>{{ '✔ تأیید شده' if service.finance_approved else '✘ در انتظار' }}</strong></div>
+    </div>
+  </section>
+</div>
+{% endblock %}

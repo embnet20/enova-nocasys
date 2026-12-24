@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}داشبورد پشتیبانی — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>داشبورد پشتیبانی</h1>
+  <span class="muted">جستجوی سریع مشتری و سرویس برای رسیدگی به درخواست‌ها</span>
+</div>
+
+<div class="cards">
+  <div class="card"><div class="num">{{ report.customers_total }}</div><div class="lbl">کل مشتریان</div></div>
+  <div class="card accent-green"><div class="num">{{ report.active_customers }}</div><div class="lbl">مشتریان فعال</div></div>
+  <div class="card accent-blue"><div class="num">{{ report.services_total }}</div><div class="lbl">کل سرویس‌ها</div></div>
+  <div class="card accent-orange"><div class="num">{{ report.pending_approval }}</div><div class="lbl">سرویس در انتظار تأیید</div></div>
+</div>
+
+<section class="panel">
+  <h2>جستجوی سریع</h2>
+  <div class="grid-2">
+    <form class="filters" method="get" action="/agent/customers">
+      <input type="text" name="q" placeholder="نام مشتری، کد، موبایل…">
+      <button type="submit">جستجوی مشتری</button>
+    </form>
+    <form class="filters" method="get" action="/agent/services">
+      <input type="text" name="q" placeholder="کد سرویس، IP Station، شماره بایگانی…">
+      <button type="submit">جستجوی سرویس</button>
+    </form>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="panel">
+    <h2>آخرین سرویس‌ها</h2>
+    {% if report.recent_services %}
+    <table>
+      <thead><tr><th>کد</th><th>مشتری</th><th>نوع</th></tr></thead>
+      <tbody>
+      {% for s in report.recent_services %}
+        <tr>
+          <td><a href="/agent/services/{{ s.id }}">{{ s.code }}</a></td>
+          <td>{{ s.customer.display_name if s.customer else '—' }}</td>
+          <td>{{ s.service_type or '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="empty">هنوز سرویسی ثبت نشده است.</p>{% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>آخرین مشتریان</h2>
+    {% if report.recent_customers %}
+    <table>
+      <thead><tr><th>کد</th><th>نام</th><th>نوع</th></tr></thead>
+      <tbody>
+      {% for c in report.recent_customers %}
+        <tr>
+          <td><a href="/agent/customers/{{ c.id }}">{{ c.code }}</a></td>
+          <td>{{ c.display_name }}</td>
+          <td>{{ c.type_label }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="empty">هنوز مشتری‌ای ثبت نشده است.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

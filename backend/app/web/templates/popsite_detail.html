@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}پاپ سایت {{ popsite.name }} — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+{% set base = '/admin' if can_edit else '/agent' %}
+{% if saved %}<p class="ok box">اطلاعات پاپ سایت با موفقیت ذخیره شد.</p>{% endif %}
+<div class="page-head">
+  <h1>پاپ سایت {{ popsite.name }}</h1>
+  {% if can_edit %}<a class="btn" href="/admin/pop-sites/{{ popsite.id }}/edit">ویرایش</a>{% endif %}
+  <a class="btn-ghost" href="{{ base }}/pop-sites">بازگشت</a>
+</div>
+
+<section class="panel">
+  <h2>مشخصات</h2>
+  <div class="detail-grid">
+    <div><span>نام</span><strong>{{ popsite.name }}</strong></div>
+    <div><span>لوکیشن</span><strong>{{ popsite.location or '—' }}</strong></div>
+    <div><span>شخص مسئول</span><strong>{{ popsite.responsible or '—' }}</strong></div>
+    <div><span>شماره همراه</span><strong>{{ popsite.mobile or '—' }}</strong></div>
+    <div><span>نوع لینک</span><strong>{{ popsite.link_type or '—' }}</strong></div>
+    <div><span>تاریخ ثبت</span><strong>{{ popsite.created_at.strftime('%Y-%m-%d %H:%M') if popsite.created_at else '—' }}</strong></div>
+    <div class="wide"><span>آدرس</span><strong>{{ popsite.address or '—' }}</strong></div>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>شبکه</h2>
+  <div class="detail-grid">
+    <div><span>IP AP</span><strong>{{ popsite.ip_ap or '—' }}</strong></div>
+    <div><span>IP Station</span><strong>{{ popsite.ip_station or '—' }}</strong></div>
+    <div><span>IP Switch</span><strong>{{ popsite.ip_switch or '—' }}</strong></div>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>سرویس‌های این پاپ سایت ({{ services|length }})</h2>
+  {% if services %}
+  <table>
+    <thead><tr><th>کد سرویس</th><th>مشتری</th><th>نوع سرویس</th><th>IP Station</th><th>پهنای باند</th></tr></thead>
+    <tbody>
+    {% for s in services %}
+      <tr>
+        <td><a href="{{ base }}/services/{{ s.id }}"><code>{{ s.code }}</code></a></td>
+        <td>{{ s.customer.display_name if s.customer else '—' }}</td>
+        <td>{{ s.service_type or '—' }}</td>
+        <td>{{ s.station_ip or '—' }}</td>
+        <td>{{ s.bandwidth_mbps }} مگ</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">هیچ سرویسی به این پاپ سایت متصل نشده است.</p>{% endif %}
+</section>
+{% endblock %}

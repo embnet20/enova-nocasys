@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}گزارش‌ها — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>گزارش‌ها</h1>
+  <span class="muted">گزارش تجمیعی مشتریان و سرویس‌ها</span>
+</div>
+
+<div class="cards">
+  <div class="card"><div class="num">{{ report.customers_total }}</div><div class="lbl">کل مشتریان</div></div>
+  <div class="card accent-green"><div class="num">{{ report.active_customers }}</div><div class="lbl">مشتریان فعال</div></div>
+  <div class="card accent-blue"><div class="num">{{ report.services_total }}</div><div class="lbl">کل سرویس‌ها</div></div>
+  <div class="card accent-orange"><div class="num">{{ report.new_services }}</div><div class="lbl">سرویس جدید (۳۰ روز)</div></div>
+  <div class="card accent-green"><div class="num">{{ report.approved }}</div><div class="lbl">تأیید کامل شده</div></div>
+  <div class="card"><div class="num">{{ report.bandwidth }}</div><div class="lbl">جمع پهنای باند (مگ)</div></div>
+  <div class="card accent-blue"><div class="num">{{ report.pop_sites_total }}</div><div class="lbl">پاپ سایت‌ها</div></div>
+</div>
+
+<div class="grid-2">
+  <section class="panel">
+    <h2>توزیع بر اساس نوع سرویس</h2>
+    {% if report.by_service_type %}
+    <table>
+      <thead><tr><th>نوع سرویس</th><th>تعداد</th></tr></thead>
+      <tbody>
+      {% for row in report.by_service_type %}
+        <tr><td>{{ row.name }}</td><td>{{ row.count }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="empty">داده‌ای برای نمایش نیست.</p>{% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>توزیع بر اساس بستر ارتباطی</h2>
+    {% if report.by_medium %}
+    <table>
+      <thead><tr><th>بستر ارتباطی</th><th>تعداد</th></tr></thead>
+      <tbody>
+      {% for row in report.by_medium %}
+        <tr><td>{{ row.name }}</td><td>{{ row.count }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="empty">داده‌ای برای نمایش نیست.</p>{% endif %}
+  </section>
+</div>
+
+<section class="panel">
+  <h2>سرویس‌ها بر اساس پاپ سایت</h2>
+  {% if report.by_pop_site %}
+  <table>
+    <thead><tr><th>پاپ سایت</th><th>تعداد سرویس</th></tr></thead>
+    <tbody>
+    {% for row in report.by_pop_site %}
+      <tr><td>{{ row.name }}</td><td>{{ row.count }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted">سرویس‌های بدون پاپ سایت: {{ report.services_without_pop }}</p>
+  {% else %}<p class="empty">داده‌ای برای نمایش نیست.</p>{% endif %}
+</section>
+
+<section class="panel">
+  <h2>مشتریان با بیشترین سرویس</h2>
+  {% if report.top_customers %}
+  <table>
+    <thead><tr><th>کد</th><th>مشتری</th><th>تعداد سرویس</th></tr></thead>
+    <tbody>
+    {% for row in report.top_customers %}
+      <tr><td>{{ row.code }}</td><td>{{ row.name or '—' }}</td><td>{{ row.count }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">داده‌ای برای نمایش نیست.</p>{% endif %}
+</section>
+{% endblock %}

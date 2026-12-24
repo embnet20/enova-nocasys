@@ -1,0 +1,135 @@
+"""موتور دیتابیس، نشست SQLAlchemy و بازنشانی یک‌بارهٔ ساختار قدیمی."""
+from __future__ import annotations
+
+from sqlalchemy import create_engine, inspect as sa_inspect, text
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
+
+from .config import settings
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+_url = settings.database_url
+_engine_kwargs: dict = {"pool_pre_ping": True, "future": True}
+if _url.startswith("sqlite"):
+    _engine_kwargs["connect_args"] = {"check_same_thread": False}
+else:
+    _engine_kwargs.update(pool_size=5, max_overflow=10)
+
+engine = create_engine(_url, **_engine_kwargs)
+
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+# ---------------------------------------------------------------------------
+# بازنشانی نسخهٔ قبلی
+# سامانه به «دستیار پشتیبانی مبتنی بر سرویس» تغییر کرده و جدول‌های فرایندهای
+# قبلی (PRTG، حادثه، چت، کیفیت و ...) حذف می‌شوند. فقط حساب‌های کارمندان
+# حفظ می‌شوند. این کار یک‌بار و با ثبت نسخه در جدول app_schema انجام می‌شود.
+# ---------------------------------------------------------------------------
+SCHEMA_VERSION = "support_v2"
+
+LEGACY_TABLES = [
+    "incident_alarms",
+    "incident_actions",
+    "followups",
+    "annotations",
+    "alarms",
+    "metric_anomalies",
+    "prtg_nodes",
+    "incidents",
+    "devices",
+    "links",
+    "topology_edges",
+    "baselines",
+    "classifier_state",
+    "cause_categories",
+    "action_types",
+    "conversations",
+    "messages",
+    "audit_logs",
+    "quality_reviews",
+    "sites",
+    "services",
+    "service_ips",
+    "customers",
+    "chat_messages",
+    "pop_sites",
+]
+
+# کلید قفل مشترک برای هماهنگ‌کردن ساخت جدول‌ها بین چند پروسه
+_INIT_LOCK_KEY = 741852963
+
+
+def _reset_legacy_schema(conn) -> None:
+    if engine.dialect.name == "postgresql":
+        conn.execute(
+            text(
+                "CREATE TABLE IF NOT EXISTS app_schema ("
+                "version TEXT PRIMARY KEY, "
+                "applied_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+            )
+        )
+    else:
+        conn.execute(
+            text(
+                "CREATE TABLE IF NOT EXISTS app_schema ("
+                "version TEXT PRIMARY KEY, applied_at TEXT)"
+            )
+        )
+    already = conn.execute(
+        text("SELECT 1 FROM app_schema WHERE version = :version"),
+        {"version": SCHEMA_VERSION},
+    ).first()
+    if already:
+        return
+    for table in LEGACY_TABLES:
+        suffix = " CASCADE" if engine.dialect.name == "postgresql" else ""
+        conn.execute(text(f'DROP TABLE IF EXISTS "{table}"{suffix}'))
+    conn.execute(
+        text("INSERT INTO app_schema (version) VALUES (:version)"),
+        {"version": SCHEMA_VERSION},
+    )
+
+
+def _ensure_columns(conn) -> None:
+    """افزودن ستون‌های جدید به جدول‌های موجود، بدون پاک‌کردن داده‌ها."""
+    inspector = sa_inspect(conn)
+    if "services" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("services")}
+    if "ap_ip" not in columns:
+        conn.execute(text("ALTER TABLE services ADD COLUMN ap_ip VARCHAR(64)"))
+
+
+def init_db() -> None:
+    """حذف ساختار قدیمی (یک‌بار) و ساخت جدول‌های جدید، ایمن در برابر اجرای هم‌زمان."""
+    from . import models  # noqa: F401  # ثبت مدل‌ها
+
+    is_postgres = engine.dialect.name == "postgresql"
+    with engine.connect() as guard:
+        if is_postgres:
+            guard.execute(text("SELECT pg_advisory_lock(:key)"), {"key": _INIT_LOCK_KEY})
+            guard.commit()
+        try:
+            with engine.begin() as conn:
+                _reset_legacy_schema(conn)
+            Base.metadata.create_all(bind=engine)
+            with engine.begin() as conn:
+                _ensure_columns(conn)
+        finally:
+            if is_postgres:
+                guard.execute(
+                    text("SELECT pg_advisory_unlock(:key)"), {"key": _INIT_LOCK_KEY}
+                )
+                guard.commit()

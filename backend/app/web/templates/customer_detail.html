@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ customer.display_name }} — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+{% set base = '/admin' if can_edit else '/agent' %}
+{% if saved %}<p class="ok box">مشتری با موفقیت ذخیره شد.</p>{% endif %}
+<div class="page-head">
+  <h1>{{ customer.display_name }}</h1>
+  <span class="badge {{ 'badge-legal' if customer.type == 'legal' else 'badge-individual' }}">{{ customer.type_label }}</span>
+  <span class="status-{{ customer.status }}">{{ CUSTOMER_STATUS_LABELS.get(customer.status, customer.status) }}</span>
+  {% if can_edit %}<a class="btn" href="/admin/customers/{{ customer.id }}/edit">ویرایش مشتری</a>{% endif %}
+  <a class="btn-ghost" href="{{ base }}/customers">بازگشت</a>
+</div>
+
+<section class="panel">
+  <h2>مشخصات مشتری</h2>
+  <div class="detail-grid">
+    <div><span>کد مشتری</span><strong>{{ customer.code }}</strong></div>
+    <div><span>نوع</span><strong>{{ customer.type_label }}</strong></div>
+    <div><span>نام مستعار</span><strong>{{ customer.alias or '—' }}</strong></div>
+    {% if customer.type == 'legal' %}
+    <div><span>نام شرکت</span><strong>{{ customer.company_name or '—' }}</strong></div>
+    <div><span>نام مستعار شرکت</span><strong>{{ customer.company_alias or '—' }}</strong></div>
+    <div><span>شخص فنی</span><strong>{{ customer.technical_contact or '—' }}</strong></div>
+    <div><span>شخص</span><strong>{{ customer.contact_person or '—' }}</strong></div>
+    <div><span>شماره تماس</span><strong>{{ customer.phone or '—' }}</strong></div>
+    <div><span>شناسه ملی</span><strong>{{ customer.national_id or '—' }}</strong></div>
+    <div><span>کد اقتصادی</span><strong>{{ customer.economic_code or '—' }}</strong></div>
+    <div><span>کد ثبت</span><strong>{{ customer.registration_no or '—' }}</strong></div>
+    <div><span>تاریخ ثبت</span><strong>{{ customer.registration_date or '—' }}</strong></div>
+    {% else %}
+    <div><span>نام</span><strong>{{ customer.first_name or '—' }}</strong></div>
+    <div><span>نام میانی</span><strong>{{ customer.middle_name or '—' }}</strong></div>
+    <div><span>نام خانوادگی</span><strong>{{ customer.last_name or '—' }}</strong></div>
+    <div><span>نام کامل</span><strong>{{ customer.full_name or '—' }}</strong></div>
+    <div><span>شماره همراه</span><strong>{{ customer.mobile or '—' }}</strong></div>
+    <div><span>شماره محل کار</span><strong>{{ customer.work_phone or '—' }}</strong></div>
+    <div><span>نام شرکت</span><strong>{{ customer.company_name or '—' }}</strong></div>
+    <div><span>جنسیت</span><strong>{{ GENDER_LABELS.get(customer.gender, '—') if customer.gender else '—' }}</strong></div>
+    <div><span>شغل</span><strong>{{ customer.job or '—' }}</strong></div>
+    <div><span>کد ملی</span><strong>{{ customer.national_id or '—' }}</strong></div>
+    <div><span>نام پدر</span><strong>{{ customer.father_name or '—' }}</strong></div>
+    {% endif %}
+    <div><span>کد پستی</span><strong>{{ customer.postal_code or '—' }}</strong></div>
+    <div class="wide"><span>آدرس</span><strong>{{ customer.address or '—' }}</strong></div>
+    <div><span>تاریخ ایجاد</span><strong>{{ customer.created_at.strftime('%Y-%m-%d %H:%M') if customer.created_at else '—' }}</strong></div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>سرویس‌های این مشتری ({{ services|length }})</h2>
+    {% if can_edit %}<a class="btn" href="/admin/services/new?customer_id={{ customer.id }}">سرویس جدید</a>{% endif %}
+  </div>
+  {% if services %}
+  <table>
+    <thead><tr><th>کد</th><th>نوع سرویس</th><th>بستر</th><th>پهنای باند</th><th>IP Station</th><th>وضعیت تأیید</th><th></th></tr></thead>
+    <tbody>
+    {% for s in services %}
+      <tr>
+        <td><code>{{ s.code }}</code></td>
+        <td>{{ s.service_type or '—' }}</td>
+        <td>{{ s.medium or '—' }}</td>
+        <td>{{ s.bandwidth_mbps }} مگ</td>
+        <td>{{ s.station_ip or '—' }}</td>
+        <td>{{ s.approvals }} از ۳</td>
+        <td><a href="{{ base }}/services/{{ s.id }}">مشاهده</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">برای این مشتری سرویسی ثبت نشده است.</p>{% endif %}
+</section>
+{% endblock %}

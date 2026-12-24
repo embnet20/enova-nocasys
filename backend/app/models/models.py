@@ -1,0 +1,288 @@
+"""مدل‌های داده سامانه پشتیبانی — مشتریان، سرویس‌ها، پاپ سایت‌ها و گفتگو."""
+from __future__ import annotations
+
+import datetime as dt
+
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import relationship
+
+from ..database import Base
+
+
+def utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+TICKET_STATUS_LABELS = {
+    "open": "باز",
+    "in_progress": "در حال بررسی",
+    "resolved": "رفع شده",
+}
+
+
+class Customer(Base):
+    """مشتری؛ یک جدول برای هر دو نوع حقوقی (شرکتی) و حقیقی (شخصی)."""
+
+    __tablename__ = "customers"
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(40), nullable=False, unique=True, index=True)  # کد یکتای مشتری
+    type = Column(String(20), nullable=False, default="individual", index=True)  # legal | individual
+    status = Column(String(20), nullable=False, default="active")  # active | inactive
+
+    # ---- مشترک هر دو نوع ----
+    alias = Column(String(255), default="")  # نام مستعار
+    national_id = Column(String(30), default="")  # کد ملی / شناسه ملی
+    address = Column(Text, default="")
+    postal_code = Column(String(20), default="")
+
+    # ---- حقوقی (شرکتی) ----
+    company_name = Column(String(255), default="")
+    company_alias = Column(String(255), default="")  # نام مستعار شرکت
+    technical_contact = Column(String(255), default="")  # شخص فنی
+    contact_person = Column(String(255), default="")  # شخص
+    phone = Column(String(50), default="")  # شماره تماس
+    economic_code = Column(String(50), default="")  # کد اقتصادی
+    registration_no = Column(String(50), default="")  # کد ثبت
+    registration_date = Column(String(30), default="")  # تاریخ ثبت
+
+    # ---- حقیقی (شخصی) ----
+    first_name = Column(String(120), default="")
+    middle_name = Column(String(120), default="")
+    last_name = Column(String(120), default="")
+    full_name = Column(String(255), default="")
+    mobile = Column(String(50), default="")  # شماره همراه
+    work_phone = Column(String(50), default="")  # شماره محل کار
+    gender = Column(String(20), default="")  # male | female | other
+    job = Column(String(150), default="")  # شغل
+    father_name = Column(String(150), default="")
+
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    services = relationship(
+        "Service", back_populates="customer", cascade="all, delete-orphan"
+    )
+
+    @property
+    def display_name(self) -> str:
+        if self.type == "legal":
+            return self.company_name or self.alias or self.code or ""
+        return self.full_name or " ".join(
+            part for part in (self.first_name, self.last_name) if part
+        ) or self.code or ""
+
+    @property
+    def type_label(self) -> str:
+        return {"legal": "حقوقی (شرکتی)", "individual": "حقیقی (شخصی)"}.get(
+            self.type, self.type or ""
+        )
+
+
+class PopSite(Base):
+    """پاپ سایت؛ محل ارائهٔ سرویس به مشتریان."""
+
+    __tablename__ = "pop_sites"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(150), nullable=False, index=True)  # نام
+    address = Column(Text, default="")  # آدرس
+    location = Column(String(255), default="")  # لوکیشن
+    responsible = Column(String(150), default="")  # شخص مسئول
+    mobile = Column(String(50), default="")  # شماره همراه
+    link_type = Column(String(100), default="")  # نوع لینک
+    ip_ap = Column(String(64), default="")  # IP AP
+    ip_station = Column(String(64), default="")  # IP Station
+    ip_switch = Column(String(64), default="")  # IP Switch
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    services = relationship("Service", back_populates="pop_site")
+
+    @property
+    def display_name(self) -> str:
+        return self.name or f"پاپ سایت #{self.id}"
+
+    @property
+    def ip_list(self) -> list[str]:
+        return [value for value in (self.ip_ap, self.ip_station, self.ip_switch) if value]
+
+
+class Service(Base):
+    """سرویس مشتری؛ هر سرویس فقط به یک مشتری تعلق دارد."""
+
+    __tablename__ = "services"
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(60), nullable=False, unique=True, index=True)  # کد یکتا (همسان با CRM)
+    customer_id = Column(
+        Integer, ForeignKey("customers.id"), nullable=False, index=True
+    )
+    pop_site_id = Column(
+        Integer, ForeignKey("pop_sites.id"), nullable=True, index=True
+    )  # پاپ سایت ارائه‌دهندهٔ سرویس
+    archive_no = Column(String(60), default="")  # شماره بایگانی
+    contract_physical = Column(String(150), default="")  # فیزیک قرارداد
+    medium = Column(String(100), default="")  # بستر ارتباطی
+    service_type = Column(String(100), default="")  # نوع سرویس
+    bandwidth_mbps = Column(Integer, default=0)  # پهنای باند (مگ)
+    ip_count = Column(Integer, default=0)  # تعداد IP
+    start_date = Column(String(30), default="")  # شروع سرویس
+    technical_approved = Column(Boolean, default=False)  # تایید فنی
+    sales_approved = Column(Boolean, default=False)  # تاییدیه فروش
+    finance_approved = Column(Boolean, default=False)  # تایید مالی
+    reseller = Column(String(150), default="")  # ریسلر
+    station_ip = Column(String(64), unique=True, nullable=True, index=True)  # IP Station (یکتا)
+    ap_ip = Column(String(64), default="")  # IP رادیو AP
+    radio_model = Column(String(150), default="")  # Radio Station Model
+    ap_owner = Column(String(150), default="")  # AP مالکیت
+    station_owner = Column(String(150), default="")  # station مالکیت
+    address = Column(Text, default="")
+    form_no = Column(String(60), default="")  # شماره فرم
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    customer = relationship("Customer", back_populates="services")
+    pop_site = relationship("PopSite", back_populates="services")
+    static_ips = relationship(
+        "ServiceIP",
+        back_populates="service",
+        cascade="all, delete-orphan",
+        order_by="ServiceIP.id",
+    )
+
+    @property
+    def static_ip_list(self) -> list[str]:
+        return [row.ip for row in self.static_ips]
+
+    @property
+    def approvals(self) -> int:
+        return sum(
+            1
+            for value in (self.technical_approved, self.sales_approved, self.finance_approved)
+            if value
+        )
+
+
+class ServiceIP(Base):
+    """IP استاتیک سرویس؛ تعداد نامحدود برای هر سرویس."""
+
+    __tablename__ = "service_ips"
+
+    id = Column(Integer, primary_key=True)
+    service_id = Column(
+        Integer, ForeignKey("services.id"), nullable=False, index=True
+    )
+    ip = Column(String(64), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    service = relationship("Service", back_populates="static_ips")
+
+    __table_args__ = (
+        UniqueConstraint("service_id", "ip", name="uq_service_ip"),
+    )
+
+
+class Employee(Base):
+    """کارمند سامانه با دسترسی به پنل ادمین یا پنل کارمند."""
+
+    __tablename__ = "employees"
+
+    id = Column(Integer, primary_key=True)
+    username = Column(String(80), nullable=False, unique=True, index=True)
+    full_name = Column(String(255), default="")
+    role = Column(String(20), default="agent")  # admin | agent
+    phone = Column(String(50), default="")
+    password_hash = Column(String(255), nullable=False)
+    active = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    last_login_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class SupportTicket(Base):
+    """درخواست پشتیبانی یک سرویس؛ تحلیل وضعیت، اقدامات و تاریخچهٔ بررسی‌ها."""
+
+    __tablename__ = "support_tickets"
+
+    id = Column(Integer, primary_key=True)
+    service_id = Column(
+        Integer, ForeignKey("services.id"), nullable=False, index=True
+    )
+    customer_id = Column(
+        Integer, ForeignKey("customers.id"), nullable=False, index=True
+    )
+    employee_id = Column(
+        Integer, ForeignKey("employees.id"), nullable=True, index=True
+    )
+    subject = Column(String(255), default="")
+    description = Column(Text, default="")  # شرح مشکل اعلامی
+    status = Column(String(20), default="open", index=True)  # open | in_progress | resolved
+    result = Column(Text, default="")  # نتیجهٔ نهایی
+    actions_taken = Column(Text, default="")  # اقدامات انجام‌شده
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    closed_at = Column(DateTime(timezone=True), nullable=True)
+
+    service = relationship("Service")
+    customer = relationship("Customer")
+    employee = relationship("Employee")
+    checks = relationship(
+        "SupportCheck",
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+        order_by="SupportCheck.id",
+    )
+
+    @property
+    def status_label(self) -> str:
+        return TICKET_STATUS_LABELS.get(self.status, self.status or "")
+
+    @property
+    def is_resolved(self) -> bool:
+        return self.status == "resolved"
+
+
+class SupportCheck(Base):
+    """هر بار بررسی مانیتورینگ برای یک درخواست پشتیبانی."""
+
+    __tablename__ = "support_checks"
+
+    id = Column(Integer, primary_key=True)
+    ticket_id = Column(
+        Integer, ForeignKey("support_tickets.id"), nullable=False, index=True
+    )
+    employee_id = Column(
+        Integer, ForeignKey("employees.id"), nullable=True, index=True
+    )
+    prtg_ok = Column(Boolean, default=False)  # آیا دادهٔ مانیتورینگ کامل خوانده شد
+    analysis = Column(Text, default="")  # تحلیل مدل / قاعده‌محور
+    snapshot = Column(Text, default="")  # JSON وضعیت سنسورها
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    ticket = relationship("SupportTicket", back_populates="checks")
+    employee = relationship("Employee")
+
+
+class ChatMessage(Base):
+    """پیام گفتگوی کارمند با مدل هوش مصنوعی در پنل."""
+
+    __tablename__ = "chat_messages"
+
+    id = Column(Integer, primary_key=True)
+    employee_id = Column(
+        Integer, ForeignKey("employees.id"), nullable=False, index=True
+    )
+    role = Column(String(20), nullable=False)  # user | assistant
+    content = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    employee = relationship("Employee")

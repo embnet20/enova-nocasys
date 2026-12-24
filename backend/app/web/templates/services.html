@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}سرویس‌ها — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+{% set base = '/admin/services' if can_edit else '/agent/services' %}
+<div class="page-head">
+  <h1>سرویس‌ها</h1>
+  {% if can_edit %}<a class="btn" href="/admin/services/new">سرویس جدید</a>{% endif %}
+</div>
+
+<form class="filters" method="get" action="{{ base }}">
+  <input type="text" name="q" value="{{ q }}" placeholder="جستجو: کد سرویس، شماره بایگانی، IP Station، مشتری، پاپ سایت…">
+  <select name="service_type">
+    <option value="">همهٔ انواع سرویس</option>
+    {% for option in service_types %}
+    <option value="{{ option }}" {% if service_type == option %}selected{% endif %}>{{ option }}</option>
+    {% endfor %}
+  </select>
+  <select name="pop_site_id">
+    <option value="0">همهٔ پاپ سایت‌ها</option>
+    {% for p in pop_sites %}
+    <option value="{{ p.id }}" {% if pop_site_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">فیلتر</button>
+  {% if q or service_type or pop_site_id %}<a class="btn-ghost" href="{{ base }}">حذف فیلترها</a>{% endif %}
+</form>
+
+{% if services %}
+<table>
+  <thead>
+    <tr><th>کد</th><th>مشتری</th><th>پاپ سایت</th><th>نوع سرویس</th><th>بستر</th><th>پهنای باند</th><th>IP Station</th><th>IP AP</th><th>شروع</th><th>تأییدها</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for s in services %}
+    <tr>
+      <td><code>{{ s.code }}</code></td>
+      <td><a href="{{ base.rsplit('/', 1)[0] }}/customers/{{ s.customer_id }}">{{ s.customer.display_name if s.customer else '—' }}</a></td>
+      <td>{% if s.pop_site %}<a href="{{ base.rsplit('/', 1)[0] }}/pop-sites/{{ s.pop_site_id }}">{{ s.pop_site.name }}</a>{% else %}—{% endif %}</td>
+      <td>{{ s.service_type or '—' }}</td>
+      <td>{{ s.medium or '—' }}</td>
+      <td>{{ s.bandwidth_mbps }} مگ</td>
+      <td>{{ s.station_ip or '—' }}</td>
+      <td>{{ s.ap_ip or '—' }}</td>
+      <td>{{ s.start_date or '—' }}</td>
+      <td><span class="approvals">{{ s.approvals }}/3</span></td>
+      <td class="actions">
+        <a href="{{ base }}/{{ s.id }}">مشاهده</a>
+        {% if can_edit %}<a href="/admin/services/{{ s.id }}/edit">ویرایش</a>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">سرویسی با این مشخصات پیدا نشد.</p>
+{% endif %}
+{% endblock %}

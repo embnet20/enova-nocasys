@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}گفتگو با دستیار — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>گفتگو با دستیار</h1>
+  <span class="muted">پاسخ‌ها بر پایهٔ دادهٔ مشتریان، سرویس‌ها و پاپ سایت‌ها</span>
+</div>
+
+{% if not ai_configured %}
+<p class="error box">مدل هوش مصنوعی پیکربندی نشده است؛ پاسخ‌گویی غیرفعال است.</p>
+{% endif %}
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<section class="panel chat-panel">
+  <div class="chat-log">
+    {% if messages %}
+      {% for m in messages %}
+      <div class="msg {{ 'msg-user' if m.role == 'user' else 'msg-assistant' }}">
+        <span class="msg-role">{{ 'شما' if m.role == 'user' else 'دستیار' }}</span>
+        <div class="msg-body">{{ m.content }}</div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <p class="empty">هنوز گفتگویی انجام نشده است.</p>
+    {% endif %}
+  </div>
+  <form method="post" action="{{ chat_path }}" class="chat-form">
+    <textarea name="message" rows="3" placeholder="پرسش خود را بنویسید…" required></textarea>
+    <button type="submit">ارسال</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ SITE_NAME }} — دستیار پشتیبانی{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  {% set is_admin = current_user and current_user.role == 'admin' %}
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">◈</span>
+      <span class="name">{{ SITE_NAME }}</span>
+      <span class="tag">{% if is_admin %}پنل مدیریت{% elif current_user %}پنل پشتیبانی{% else %}دستیار پشتیبانی{% endif %}</span>
+    </div>
+    <nav>
+      {% if is_admin %}
+      <a href="/admin">داشبورد</a>
+      <a href="/admin/customers">مشتریان</a>
+      <a href="/admin/services">سرویس‌ها</a>
+      <a href="/support">پشتیبانی</a>
+      <a href="/admin/pop-sites">پاپ سایت‌ها</a>
+      <a href="/admin/reports">گزارش‌ها</a>
+      <a href="/admin/chat">گفتگو با دستیار</a>
+      <a href="/admin/integrations">اتصالات</a>
+      <a href="/admin/employees">کارمندان</a>
+      {% elif current_user %}
+      <a href="/agent">داشبورد</a>
+      <a href="/agent/customers">مشتریان</a>
+      <a href="/agent/services">سرویس‌ها</a>
+      <a href="/support">پشتیبانی</a>
+      <a href="/agent/pop-sites">پاپ سایت‌ها</a>
+      <a href="/agent/chat">گفتگو با دستیار</a>
+      {% endif %}
+      {% if current_user %}
+      <span class="who">{{ current_user.full_name or current_user.username }} · {{ ROLE_LABELS.get(current_user.role, current_user.role) }}</span>
+      <a href="/logout" class="logout">خروج</a>
+      {% endif %}
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer>{{ SITE_NAME }} · دستیار پشتیبانی مبتنی بر سرویس</footer>
+</body>
+</html>

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}مدیریت کارمندان — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>مدیریت کارمندان</h1>
+</div>
+
+{% if saved %}<p class="ok box">تغییرات با موفقیت ذخیره شد.</p>{% endif %}
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<section class="panel">
+  <h2>کارمند جدید</h2>
+  <form method="post" action="/admin/employees" class="form-grid">
+    <label class="field">نام کاربری
+      <input type="text" name="username" required>
+    </label>
+    <label class="field">رمز عبور
+      <input type="password" name="password" minlength="6" required>
+    </label>
+    <label class="field">نام و نام خانوادگی
+      <input type="text" name="full_name">
+    </label>
+    <label class="field">نقش
+      <select name="role">
+        <option value="agent">کارمند پشتیبانی</option>
+        <option value="admin">مدیر سامانه</option>
+      </select>
+    </label>
+    <label class="field">تلفن
+      <input type="text" name="phone">
+    </label>
+    <div class="form-actions">
+      <button type="submit">افزودن کارمند</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>کارمندان</h2>
+  <table>
+    <thead><tr><th>نام کاربری</th><th>نام</th><th>نقش</th><th>تلفن</th><th>آخرین ورود</th><th>وضعیت</th><th></th></tr></thead>
+    <tbody>
+    {% for row in employee_rows %}
+      {% set e = row.employee %}
+      <tr>
+        <td>{{ e.username }}</td>
+        <td>{{ e.full_name or '—' }}</td>
+        <td>{{ row.role_label }}</td>
+        <td>{{ e.phone or '—' }}</td>
+        <td>{{ e.last_login_at.strftime('%Y-%m-%d %H:%M') if e.last_login_at else '—' }}</td>
+        <td>{{ 'فعال' if e.active else 'غیرفعال' }}</td>
+        <td>
+          <details>
+            <summary>ویرایش</summary>
+            <form method="post" action="/admin/employees/{{ e.id }}/update" class="stack">
+              <input type="text" name="full_name" value="{{ e.full_name }}" placeholder="نام کامل">
+              <select name="role">
+                <option value="agent" {% if e.role == 'agent' %}selected{% endif %}>کارمند پشتیبانی</option>
+                <option value="admin" {% if e.role == 'admin' %}selected{% endif %}>مدیر سامانه</option>
+              </select>
+              <input type="text" name="phone" value="{{ e.phone }}" placeholder="تلفن">
+              <input type="password" name="password" placeholder="رمز جدید (اختیاری)" minlength="6">
+              <label class="check"><input type="checkbox" name="active" value="1" {% if e.active %}checked{% endif %}> فعال</label>
+              <button type="submit">ذخیره</button>
+            </form>
+          </details>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}{{ ticket.subject }} — پشتیبانی{% endblock %}
+{% block content %}
+{% set base = '/admin' if current_user and current_user.role == 'admin' else '/agent' %}
+{% if checked %}<p class="ok box">وضعیت مانیتورینگ بررسی و تحلیل آن در تاریخچهٔ پشتیبانی ذخیره شد.</p>{% endif %}
+{% if saved %}<p class="ok box">نتیجه و اقدامات انجام‌شده ثبت شد و برای پشتیبانی‌های بعدی نگه داشته می‌شود.</p>{% endif %}
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<div class="page-head">
+  <h1>{{ ticket.subject }}</h1>
+  <span class="badge {{ 'badge-on' if ticket.status == 'resolved' else 'badge-off' }}">{{ ticket.status_label }}</span>
+  <form method="post" action="/support/{{ ticket.id }}/check" style="display:inline">
+    <button type="submit">بررسی مجدد مانیتورینگ</button>
+  </form>
+  <a class="btn-ghost" href="/support">بازگشت به فهرست</a>
+</div>
+
+<section class="panel">
+  <h2>سرویس و مشتری</h2>
+  <div class="detail-grid">
+    <div><span>سرویس</span><strong>{% if service %}<a href="{{ base }}/services/{{ service.id }}">{{ service.code }}</a>{% else %}—{% endif %}</strong></div>
+    <div><span>مشتری</span><strong>{% if ticket.customer %}<a href="{{ base }}/customers/{{ ticket.customer_id }}">{{ ticket.customer.display_name }}</a>{% else %}—{% endif %}</strong></div>
+    <div><span>پاپ سایت</span><strong>{{ service.pop_site.name if service and service.pop_site else '—' }}</strong></div>
+    <div><span>IP رادیو مشتری (Station)</span><strong>{{ service.station_ip if service and service.station_ip else '—' }}</strong></div>
+    <div><span>IP رادیو AP</span><strong>{{ service.ap_ip if service and service.ap_ip else '—' }}</strong></div>
+    <div><span>مدل رادیو</span><strong>{{ service.radio_model if service and service.radio_model else '—' }}</strong></div>
+    <div><span>ثبت‌کننده</span><strong>{{ ticket.employee.full_name or ticket.employee.username if ticket.employee else '—' }}</strong></div>
+    <div><span>تاریخ ثبت</span><strong>{{ ticket.created_at.strftime('%Y-%m-%d %H:%M') if ticket.created_at else '—' }}</strong></div>
+    <div><span>آخرین به‌روزرسانی</span><strong>{{ ticket.updated_at.strftime('%Y-%m-%d %H:%M') if ticket.updated_at else '—' }}</strong></div>
+    {% if ticket.closed_at %}<div><span>تاریخ رفع</span><strong>{{ ticket.closed_at.strftime('%Y-%m-%d %H:%M') }}</strong></div>{% endif %}
+    <div class="wide"><span>شرح مشکل اعلامی</span><strong>{{ ticket.description or '—' }}</strong></div>
+  </div>
+</section>
+
+{% if latest %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>تحلیل وضعیت</h2>
+    <span class="muted">
+      آخرین بررسی: {{ latest.check.created_at.strftime('%Y-%m-%d %H:%M') if latest.check.created_at else '—' }}
+      · {{ 'دادهٔ مانیتورینگ کامل خوانده شد' if latest.check.prtg_ok else 'دادهٔ مانیتورینگ کامل خوانده نشد' }}
+    </span>
+  </div>
+  <div class="msg-body">{{ analysis }}</div>
+  {% if latest.snapshot.errors %}
+  <div class="stack">
+    {% for err in latest.snapshot.errors %}<span class="muted">— {{ err }}</span>{% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>سنسورهای مانیتورینگ</h2>
+  {% if latest.snapshot.targets %}
+  {% for target in latest.snapshot.targets %}
+  <details {% if loop.first %}open{% endif %} style="margin-bottom: 12px">
+    <summary>
+      {{ target.label }} · <code>{{ target.ip }}</code> · {{ target.sensor_count }} سنسور
+      {% if target.down %} · <span style="color: var(--red)">{{ target.down }} قطع</span>{% endif %}
+      {% if target.warning %} · <span style="color: var(--orange)">{{ target.warning }} هشدار</span>{% endif %}
+    </summary>
+    {% if target.sensors %}
+    <table>
+      <thead><tr><th>سنسور</th><th>دستگاه</th><th>وضعیت</th><th>آخرین مقدار</th><th>پیام</th></tr></thead>
+      <tbody>
+      {% for s in target.sensors %}
+        <tr>
+          <td>{{ s.name or '—' }}</td>
+          <td>{{ s.device or '—' }}</td>
+          <td style="{% if s.status_code == '5' %}color: var(--red){% elif s.status_code == '4' %}color: var(--orange){% else %}color: var(--green){% endif %}">{{ s.status }}</td>
+          <td>{{ s.lastvalue or '—' }}</td>
+          <td>{{ s.message or '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">سنسوری برای این IP در مانیتورینگ پیدا نشد.</p>
+    {% endif %}
+  </details>
+  {% endfor %}
+  {% else %}
+  <p class="muted">برای این سرویس IP قابل بررسی (Station/AP) ثبت نشده است.</p>
+  {% endif %}
+</section>
+{% else %}
+<p class="empty">هنوز بررسی مانیتورینگی برای این درخواست انجام نشده است.</p>
+{% endif %}
+
+<section class="panel">
+  <h2>ثبت نتیجه و اقدامات انجام‌شده</h2>
+  <form method="post" action="/support/{{ ticket.id }}/resolve" class="form">
+    <div class="form-grid">
+      <label class="field wide">نتیجه
+        <textarea name="result" rows="3" placeholder="مثلاً اتصال پس از بازنشانی رادیو مشتری برقرار شد.">{{ ticket.result }}</textarea>
+      </label>
+      <label class="field wide">اقدامات انجام‌شده
+        <textarea name="actions_taken" rows="3" placeholder="هر اقدام در یک خط">{{ ticket.actions_taken }}</textarea>
+      </label>
+      <label class="field">وضعیت
+        <select name="status">
+          {% for key, label in statuses.items() %}
+          <option value="{{ key }}" {% if ticket.status == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="form-actions">
+      <button type="submit">ثبت نتیجه</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>تاریخچهٔ پشتیبانی این سرویس</h2>
+  {% if history %}
+  <table>
+    <thead><tr><th>تاریخ</th><th>موضوع</th><th>وضعیت</th><th>نتیجه</th><th>اقدامات</th><th></th></tr></thead>
+    <tbody>
+    {% for t in history %}
+      <tr>
+        <td>{{ t.created_at.strftime('%Y-%m-%d %H:%M') if t.created_at else '—' }}</td>
+        <td>{{ t.subject or '—' }}</td>
+        <td>{{ t.status_label }}</td>
+        <td>{{ t.result or '—' }}</td>
+        <td>{{ t.actions_taken or '—' }}</td>
+        <td class="actions"><a href="/support/{{ t.id }}">مشاهده</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">پشتیبانی قبلی برای این سرویس ثبت نشده است.</p>
+  {% endif %}
+</section>
+
+{% if checks|length > 1 %}
+<section class="panel">
+  <h2>بررسی‌های قبلی این درخواست</h2>
+  {% for item in checks %}
+  {% if not loop.first %}
+  <details style="margin-bottom: 10px">
+    <summary>{{ item.check.created_at.strftime('%Y-%m-%d %H:%M') if item.check.created_at else '—' }}</summary>
+    <div class="msg-body">{{ item.check.analysis }}</div>
+  </details>
+  {% endif %}
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

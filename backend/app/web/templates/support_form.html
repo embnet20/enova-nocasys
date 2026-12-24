@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}درخواست پشتیبانی جدید — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>درخواست پشتیبانی جدید</h1>
+  <a class="btn-ghost" href="/support">بازگشت به فهرست</a>
+</div>
+
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<p class="muted">
+  با ثبت درخواست، وضعیت رادیو مشتری و رادیو AP (بر اساس IPهای ثبت‌شدهٔ سرویس) از
+  مانیتورینگ خوانده و با تاریخچهٔ پشتیبانی تحلیل می‌شود.
+</p>
+
+<form method="post" action="/support" class="form">
+  <section class="panel">
+    <h2>سرویس و شرح مشکل</h2>
+    <div class="form-grid">
+      <label class="field wide">سرویس مشتری
+        <select name="service_id" required>
+          <option value="">— انتخاب سرویس —</option>
+          {% for s in services %}
+          <option value="{{ s.id }}" {% if selected_service and selected_service.id == s.id %}selected{% endif %}>
+            {{ s.code }} — {{ s.customer.display_name if s.customer else '—' }}
+            {% if s.station_ip %} · Station: {{ s.station_ip }}{% endif %}
+            {% if s.ap_ip %} · AP: {{ s.ap_ip }}{% endif %}
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field wide">موضوع
+        <input type="text" name="subject" value="{{ subject }}" placeholder="مثلاً قطعی اینترنت مشتری">
+      </label>
+      <label class="field wide">شرح مشکل اعلامی مشتری
+        <textarea name="description" rows="4" placeholder="علائم، زمان شروع و توضیحات مشتری">{{ description }}</textarea>
+      </label>
+    </div>
+  </section>
+  <div class="form-actions">
+    <button type="submit">ثبت درخواست و بررسی مانیتورینگ</button>
+    <a class="btn-ghost" href="/support">انصراف</a>
+  </div>
+</form>
+{% endblock %}

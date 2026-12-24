@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ 'ویرایش پاپ سایت' if popsite else 'پاپ سایت جدید' }} — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ 'ویرایش پاپ سایت' if popsite else 'ثبت پاپ سایت جدید' }}</h1>
+  <a class="btn-ghost" href="/admin/pop-sites">بازگشت به فهرست</a>
+</div>
+
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<form method="post" action="{{ '/admin/pop-sites/' ~ popsite.id if popsite else '/admin/pop-sites' }}" class="form">
+  <section class="panel">
+    <h2>اطلاعات پاپ سایت</h2>
+    <div class="form-grid">
+      <label class="field">نام
+        <input type="text" name="name" value="{{ values.get('name', '') }}" required>
+      </label>
+      <label class="field">لوکیشن
+        <input type="text" name="location" value="{{ values.get('location', '') }}">
+      </label>
+      <label class="field">شخص مسئول
+        <input type="text" name="responsible" value="{{ values.get('responsible', '') }}">
+      </label>
+      <label class="field">شماره همراه
+        <input type="text" name="mobile" value="{{ values.get('mobile', '') }}">
+      </label>
+      <label class="field">نوع لینک
+        <input type="text" name="link_type" value="{{ values.get('link_type', '') }}" placeholder="مثلاً وایرلس / فیبر / رادیو">
+      </label>
+      <label class="field wide">آدرس
+        <textarea name="address" rows="2">{{ values.get('address', '') }}</textarea>
+      </label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>شبکه</h2>
+    <div class="form-grid">
+      <label class="field">IP AP
+        <input type="text" name="ip_ap" value="{{ values.get('ip_ap', '') }}" placeholder="مثلاً 10.20.30.1">
+      </label>
+      <label class="field">IP Station
+        <input type="text" name="ip_station" value="{{ values.get('ip_station', '') }}" placeholder="مثلاً 10.20.30.2">
+      </label>
+      <label class="field">IP Switch
+        <input type="text" name="ip_switch" value="{{ values.get('ip_switch', '') }}" placeholder="مثلاً 10.20.30.3">
+      </label>
+    </div>
+  </section>
+
+  <div class="form-actions">
+    <button type="submit">ذخیره</button>
+    <a class="btn-ghost" href="{{ '/admin/pop-sites/' ~ popsite.id if popsite else '/admin/pop-sites' }}">انصراف</a>
+  </div>
+</form>
+{% endblock %}

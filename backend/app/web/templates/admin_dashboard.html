@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}داشبورد مدیریت — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>داشبورد مدیریت</h1>
+  <span class="muted">نمای کلی مشتریان و سرویس‌ها</span>
+</div>
+
+<div class="cards">
+  <div class="card"><div class="num">{{ report.customers_total }}</div><div class="lbl">کل مشتریان</div></div>
+  <div class="card accent-blue"><div class="num">{{ report.legal }}</div><div class="lbl">مشتری حقوقی</div></div>
+  <div class="card accent-green"><div class="num">{{ report.individual }}</div><div class="lbl">مشتری حقیقی</div></div>
+  <div class="card accent-orange"><div class="num">{{ report.services_total }}</div><div class="lbl">کل سرویس‌ها</div></div>
+  <div class="card accent-blue"><div class="num">{{ report.pop_sites_total }}</div><div class="lbl">پاپ سایت‌ها</div></div>
+  <div class="card accent-red"><div class="num">{{ report.pending_approval }}</div><div class="lbl">در انتظار تأیید کامل</div></div>
+  <div class="card"><div class="num">{{ report.bandwidth }}</div><div class="lbl">جمع پهنای باند (مگ)</div></div>
+</div>
+
+<div class="grid-2">
+  <section class="panel">
+    <h2>آخرین سرویس‌ها</h2>
+    {% if report.recent_services %}
+    <table>
+      <thead><tr><th>کد</th><th>مشتری</th><th>نوع</th><th>پهنای باند</th></tr></thead>
+      <tbody>
+      {% for s in report.recent_services %}
+        <tr>
+          <td><a href="/admin/services/{{ s.id }}">{{ s.code }}</a></td>
+          <td>{{ s.customer.display_name if s.customer else '—' }}</td>
+          <td>{{ s.service_type or '—' }}</td>
+          <td>{{ s.bandwidth_mbps }} مگ</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="empty">هنوز سرویسی ثبت نشده است.</p>{% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>آخرین مشتریان</h2>
+    {% if report.recent_customers %}
+    <table>
+      <thead><tr><th>کد</th><th>نام</th><th>نوع</th><th>وضعیت</th></tr></thead>
+      <tbody>
+      {% for c in report.recent_customers %}
+        <tr>
+          <td><a href="/admin/customers/{{ c.id }}">{{ c.code }}</a></td>
+          <td>{{ c.display_name }}</td>
+          <td>{{ c.type_label }}</td>
+          <td>{{ CUSTOMER_STATUS_LABELS.get(c.status, c.status) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="empty">هنوز مشتری‌ای ثبت نشده است.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

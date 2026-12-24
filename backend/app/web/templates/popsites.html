@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}پاپ سایت‌ها — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+{% set base = '/admin/pop-sites' if can_edit else '/agent/pop-sites' %}
+<div class="page-head">
+  <h1>پاپ سایت‌ها</h1>
+  {% if can_edit %}<a class="btn" href="/admin/pop-sites/new">پاپ سایت جدید</a>{% endif %}
+</div>
+
+{% if saved %}<p class="ok box">اطلاعات پاپ سایت با موفقیت ذخیره شد.</p>{% endif %}
+
+<form class="filters" method="get" action="{{ base }}">
+  <input type="text" name="q" value="{{ q }}" placeholder="جستجو: نام، لوکیشن، مسئول، شماره همراه، IP…">
+  <button type="submit">جستجو</button>
+  {% if q %}<a class="btn-ghost" href="{{ base }}">حذف فیلتر</a>{% endif %}
+</form>
+
+{% if popsites %}
+<table>
+  <thead>
+    <tr>
+      <th>نام</th><th>لوکیشن</th><th>شخص مسئول</th><th>شماره همراه</th>
+      <th>نوع لینک</th><th>IP AP</th><th>IP Station</th><th>IP Switch</th>
+      <th>سرویس‌ها</th><th></th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for p in popsites %}
+    <tr>
+      <td><a href="{{ base }}/{{ p.id }}">{{ p.name }}</a></td>
+      <td>{{ p.location or '—' }}</td>
+      <td>{{ p.responsible or '—' }}</td>
+      <td>{{ p.mobile or '—' }}</td>
+      <td>{{ p.link_type or '—' }}</td>
+      <td>{{ p.ip_ap or '—' }}</td>
+      <td>{{ p.ip_station or '—' }}</td>
+      <td>{{ p.ip_switch or '—' }}</td>
+      <td>{{ p.services|length }}</td>
+      <td class="actions">
+        <a href="{{ base }}/{{ p.id }}">مشاهده</a>
+        {% if can_edit %}<a href="/admin/pop-sites/{{ p.id }}/edit">ویرایش</a>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">پاپ سایتی با این مشخصات پیدا نشد.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}{{ 'ویرایش مشتری' if customer else 'مشتری جدید' }} — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ 'ویرایش مشتری' if customer else 'ثبت مشتری جدید' }}</h1>
+  <a class="btn-ghost" href="/admin/customers">بازگشت به فهرست</a>
+</div>
+
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<form method="post" action="{{ '/admin/customers/' ~ customer.id if customer else '/admin/customers' }}" class="form">
+  <section class="panel">
+    <h2>اطلاعات پایه</h2>
+    <div class="form-grid">
+      <label class="field">کد مشتری
+        <input type="text" name="code" value="{{ values.get('code', '') }}" required>
+      </label>
+      <label class="field">نوع مشتری
+        <select name="type" id="customer-type">
+          {% for key, label in types.items() %}
+          <option value="{{ key }}" {% if values.get('type') == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">وضعیت
+        <select name="status">
+          {% for key, label in statuses.items() %}
+          <option value="{{ key }}" {% if values.get('status') == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">نام مستعار
+        <input type="text" name="alias" value="{{ values.get('alias', '') }}">
+      </label>
+    </div>
+  </section>
+
+  <section class="panel type-block" id="legal-block">
+    <h2>مشخصات مشتری حقوقی (شرکتی)</h2>
+    <div class="form-grid">
+      <label class="field">نام شرکت
+        <input type="text" name="company_name" value="{{ values.get('company_name', '') }}">
+      </label>
+      <label class="field">نام مستعار شرکت
+        <input type="text" name="company_alias" value="{{ values.get('company_alias', '') }}">
+      </label>
+      <label class="field">شخص فنی
+        <input type="text" name="technical_contact" value="{{ values.get('technical_contact', '') }}">
+      </label>
+      <label class="field">شخص
+        <input type="text" name="contact_person" value="{{ values.get('contact_person', '') }}">
+      </label>
+      <label class="field">شماره تماس
+        <input type="text" name="phone" value="{{ values.get('phone', '') }}">
+      </label>
+      <label class="field">شناسه ملی
+        <input type="text" name="national_id" value="{{ values.get('national_id', '') }}">
+      </label>
+      <label class="field">کد اقتصادی
+        <input type="text" name="economic_code" value="{{ values.get('economic_code', '') }}">
+      </label>
+      <label class="field">کد ثبت
+        <input type="text" name="registration_no" value="{{ values.get('registration_no', '') }}">
+      </label>
+      <label class="field">تاریخ ثبت
+        <input type="text" name="registration_date" value="{{ values.get('registration_date', '') }}" placeholder="مثلاً 1402/05/01">
+      </label>
+      <label class="field">کد پستی
+        <input type="text" name="postal_code" value="{{ values.get('postal_code', '') }}">
+      </label>
+      <label class="field wide">آدرس
+        <textarea name="address" rows="2">{{ values.get('address', '') }}</textarea>
+      </label>
+    </div>
+  </section>
+
+  <section class="panel type-block" id="individual-block">
+    <h2>مشخصات مشتری حقیقی (شخصی)</h2>
+    <div class="form-grid">
+      <label class="field">نام
+        <input type="text" name="first_name" value="{{ values.get('first_name', '') }}">
+      </label>
+      <label class="field">نام میانی
+        <input type="text" name="middle_name" value="{{ values.get('middle_name', '') }}">
+      </label>
+      <label class="field">نام خانوادگی
+        <input type="text" name="last_name" value="{{ values.get('last_name', '') }}">
+      </label>
+      <label class="field">نام کامل
+        <input type="text" name="full_name" value="{{ values.get('full_name', '') }}" placeholder="اگر خالی باشد از نام و نام خانوادگی ساخته می‌شود">
+      </label>
+      <label class="field">شماره همراه
+        <input type="text" name="mobile" value="{{ values.get('mobile', '') }}">
+      </label>
+      <label class="field">شماره محل کار
+        <input type="text" name="work_phone" value="{{ values.get('work_phone', '') }}">
+      </label>
+      <label class="field">نام شرکت
+        <input type="text" name="company_name" value="{{ values.get('company_name', '') }}">
+      </label>
+      <label class="field">جنسیت
+        <select name="gender">
+          <option value="">نامشخص</option>
+          {% for key, label in genders.items() %}
+          <option value="{{ key }}" {% if values.get('gender') == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">شغل
+        <input type="text" name="job" value="{{ values.get('job', '') }}">
+      </label>
+      <label class="field">کد ملی
+        <input type="text" name="national_id" value="{{ values.get('national_id', '') }}">
+      </label>
+      <label class="field">نام پدر
+        <input type="text" name="father_name" value="{{ values.get('father_name', '') }}">
+      </label>
+      <label class="field">کد پستی
+        <input type="text" name="postal_code" value="{{ values.get('postal_code', '') }}">
+      </label>
+      <label class="field wide">آدرس
+        <textarea name="address" rows="2">{{ values.get('address', '') }}</textarea>
+      </label>
+    </div>
+  </section>
+
+  <div class="form-actions">
+    <button type="submit">ذخیره</button>
+    <a class="btn-ghost" href="{{ '/admin/customers/' ~ customer.id if customer else '/admin/customers' }}">انصراف</a>
+  </div>
+</form>
+
+<script>
+  (function () {
+    var select = document.getElementById('customer-type');
+    var blocks = {
+      legal: document.getElementById('legal-block'),
+      individual: document.getElementById('individual-block')
+    };
+    function sync() {
+      var value = select.value;
+      for (var key in blocks) {
+        if (blocks[key]) {
+          blocks[key].style.display = key === value ? '' : 'none';
+          blocks[key].querySelectorAll('input, textarea, select').forEach(function (field) {
+            field.disabled = key !== value;
+          });
+        }
+      }
+    }
+    select.addEventListener('change', sync);
+    sync();
+  })();
+</script>
+{% endblock %}

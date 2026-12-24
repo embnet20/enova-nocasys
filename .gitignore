@@ -1,0 +1,27 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# Local data and backups
+data/
+*.db
+*.sqlite3
+*.log
+*.sql
+*.dump
+backup*/
+
+# Tool folders
+.freebuff/
+.idea/
+.vscode/
+.DS_Store

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}اتصالات — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>اتصالات بیرونی</h1>
+  <span class="muted">PRTG، مدل هوش مصنوعی و تلگرام برای فرایندهای پشتیبانی</span>
+</div>
+
+{% if msg %}
+<p class="{{ 'ok' if msg_ok else 'error' }} box">{{ msg }}</p>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>PRTG</h2>
+    <span class="badge {{ 'badge-on' if prtg_configured else 'badge-off' }}">{{ 'پیکربندی شده' if prtg_configured else 'پیکربندی نشده' }}</span>
+  </div>
+  <div class="detail-grid">
+    <div><span>آدرس</span><strong>{{ prtg_url or '—' }}</strong></div>
+    <div><span>روش احراز هویت</span><strong>{{ prtg_auth }}</strong></div>
+  </div>
+  <p class="muted">تنظیمات از کلیدهای <code>PRTG_URL</code>، <code>PRTG_API_TOKEN</code> یا <code>PRTG_USERNAME</code>/<code>PRTG_PASSHASH</code> خوانده می‌شود.</p>
+  <form method="post" action="/admin/integrations/test/prtg">
+    <button type="submit">تست اتصال PRTG</button>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>مدل هوش مصنوعی</h2>
+    <span class="badge {{ 'badge-on' if ai_configured else 'badge-off' }}">{{ 'پیکربندی شده' if ai_configured else 'پیکربندی نشده' }}</span>
+  </div>
+  <div class="detail-grid">
+    <div><span>مدل</span><strong>{{ ai_model or '—' }}</strong></div>
+    <div class="wide"><span>آدرس سرویس</span><strong>{{ ai_endpoint or '—' }}</strong></div>
+  </div>
+  <p class="muted">کلیدها: <code>LLM_GATEWAY_1_BASE_URL</code>، <code>LLM_GATEWAY_1_MODEL</code> و در صورت نیاز <code>LLM_GATEWAY_1_API_KEY</code>.</p>
+  <form method="post" action="/admin/integrations/test/ai">
+    <button type="submit">تست مدل</button>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>تلگرام</h2>
+    <span class="badge {{ 'badge-on' if telegram_configured else 'badge-off' }}">{{ 'پیکربندی شده' if telegram_configured else 'پیکربندی نشده' }}</span>
+  </div>
+  <div class="detail-grid">
+    <div><span>مقصدهای اطلاع‌رسانی</span><strong>{{ telegram_targets }}</strong></div>
+    <div class="wide"><span>مسیر وب‌هوک چت</span><strong><code>{{ webhook_path }}</code></strong></div>
+  </div>
+  <p class="muted">اطلاع‌رسانی به <code>TELEGRAM_ADMIN_CHAT_IDS</code> ارسال می‌شود و پیام‌های دریافتی روی همین وب‌هوک با مدل هوش مصنوعی پاسخ داده می‌شوند.</p>
+  <form method="post" action="/admin/integrations/test/telegram">
+    <button type="submit">تست ربات تلگرام</button>
+  </form>
+</section>
+{% endblock %}

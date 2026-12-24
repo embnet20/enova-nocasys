@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}{{ 'ویرایش سرویس' if service else 'سرویس جدید' }} — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ 'ویرایش سرویس' if service else 'ثبت سرویس جدید' }}</h1>
+  <a class="btn-ghost" href="/admin/services">بازگشت به فهرست</a>
+</div>
+
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<form method="post" action="{{ '/admin/services/' ~ service.id if service else '/admin/services' }}" class="form">
+  <section class="panel">
+    <h2>اطلاعات اصلی</h2>
+    <div class="form-grid">
+      <label class="field">کد سرویس (یکتا، همسان با CRM)
+        <input type="text" name="code" value="{{ values.get('code', '') }}" required>
+      </label>
+      <label class="field">مشتری
+        <select name="customer_id" required>
+          <option value="">— انتخاب مشتری —</option>
+          {% for c in customers %}
+          <option value="{{ c.id }}" {% if values.get('customer_id') == c.id|string %}selected{% endif %}>{{ c.code }} — {{ c.display_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">پاپ سایت ارائه‌دهنده
+        <select name="pop_site_id">
+          <option value="">— بدون پاپ سایت —</option>
+          {% for p in pop_sites %}
+          <option value="{{ p.id }}" {% if values.get('pop_site_id') == p.id|string %}selected{% endif %}>{{ p.name }}{% if p.location %} — {{ p.location }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">شماره بایگانی
+        <input type="text" name="archive_no" value="{{ values.get('archive_no', '') }}">
+      </label>
+      <label class="field">فیزیک قرارداد
+        <input type="text" name="contract_physical" value="{{ values.get('contract_physical', '') }}">
+      </label>
+      <label class="field">بستر ارتباطی
+        <input type="text" name="medium" value="{{ values.get('medium', '') }}" placeholder="مثلاً وایرلس / فیبر">
+      </label>
+      <label class="field">نوع سرویس
+        <input type="text" name="service_type" value="{{ values.get('service_type', '') }}">
+      </label>
+      <label class="field">پهنای باند (مگ)
+        <input type="number" name="bandwidth_mbps" min="0" value="{{ values.get('bandwidth_mbps', '') }}">
+      </label>
+      <label class="field">شروع سرویس
+        <input type="text" name="start_date" value="{{ values.get('start_date', '') }}" placeholder="مثلاً 1403/01/15">
+      </label>
+      <label class="field">ریسلر
+        <input type="text" name="reseller" value="{{ values.get('reseller', '') }}">
+      </label>
+      <label class="field">شماره فرم
+        <input type="text" name="form_no" value="{{ values.get('form_no', '') }}">
+      </label>
+      <label class="field wide">آدرس
+        <textarea name="address" rows="2">{{ values.get('address', '') }}</textarea>
+      </label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>شبکه و تجهیزات</h2>
+    <div class="form-grid">
+      <label class="field">IP Station (یکتا)
+        <input type="text" name="station_ip" value="{{ values.get('station_ip', '') }}" placeholder="مثلاً 10.20.30.40">
+      </label>
+      <label class="field">IP AP
+        <input type="text" name="ap_ip" value="{{ values.get('ap_ip', '') }}" placeholder="مثلاً 10.20.30.50">
+      </label>
+      <label class="field">تعداد IP
+        <input type="number" name="ip_count" min="0" value="{{ values.get('ip_count', '') }}" placeholder="اگر خالی باشد برابر تعداد IPهای استاتیک می‌شود">
+      </label>
+      <label class="field">Radio Station Model
+        <input type="text" name="radio_model" value="{{ values.get('radio_model', '') }}">
+      </label>
+      <label class="field">AP مالکیت
+        <input type="text" name="ap_owner" value="{{ values.get('ap_owner', '') }}">
+      </label>
+      <label class="field">Station مالکیت
+        <input type="text" name="station_owner" value="{{ values.get('station_owner', '') }}">
+      </label>
+      <label class="field wide">IPهای استاتیک (هر خط یک IP، بدون محدودیت تعداد)
+        <textarea name="static_ips" rows="4" placeholder="10.20.30.41&#10;10.20.30.42">{{ static_ips }}</textarea>
+      </label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>تأییدها</h2>
+    <div class="checks">
+      <label class="check"><input type="checkbox" name="technical_approved" value="1" {% if values.get('technical_approved') %}checked{% endif %}> تأیید فنی</label>
+      <label class="check"><input type="checkbox" name="sales_approved" value="1" {% if values.get('sales_approved') %}checked{% endif %}> تأییدیه فروش</label>
+      <label class="check"><input type="checkbox" name="finance_approved" value="1" {% if values.get('finance_approved') %}checked{% endif %}> تأیید مالی</label>
+    </div>
+  </section>
+
+  <div class="form-actions">
+    <button type="submit">ذخیره</button>
+    <a class="btn-ghost" href="{{ '/admin/services/' ~ service.id if service else '/admin/services' }}">انصراف</a>
+  </div>
+</form>
+{% endblock %}
