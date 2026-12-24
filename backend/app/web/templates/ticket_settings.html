@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}تنظیمات تیکت — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>تنظیمات تیکت</h1>
+  <span class="muted">مدیریت صف‌ها و وضعیت‌های تیکت</span>
+</div>
+
+{% if saved %}<p class="ok box">تغییرات با موفقیت ذخیره شد.</p>{% endif %}
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<section class="panel">
+  <h2>صف جدید</h2>
+  <form method="post" action="/admin/ticket-settings/queues" class="form">
+    <div class="form-grid">
+      <label class="field">نام صف
+        <input type="text" name="name" required placeholder="مثلاً پشتیبانی فنی">
+      </label>
+      <label class="field">توضیح
+        <input type="text" name="description">
+      </label>
+      <div class="field wide">کارمندان عضو صف
+        <div class="check-grid">
+          {% for e in employees %}
+          <label class="check"><input type="checkbox" name="member_ids" value="{{ e.id }}"> {{ e.full_name or e.username }}</label>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button type="submit">افزودن صف</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>صف‌های موجود</h2>
+  {% if queues %}
+  {% for queue in queues %}
+  <details class="group-box">
+    <summary>
+      <strong>{{ queue.name }}</strong>
+      <span class="muted"> · {{ queue.members|length }} عضو · {{ 'فعال' if queue.active else 'غیرفعال' }}</span>
+    </summary>
+    <form method="post" action="/admin/ticket-settings/queues/{{ queue.id }}/update" class="form">
+      <div class="form-grid">
+        <label class="field">نام صف
+          <input type="text" name="name" value="{{ queue.name }}" required>
+        </label>
+        <label class="field">توضیح
+          <input type="text" name="description" value="{{ queue.description }}">
+        </label>
+        <div class="field wide">کارمندان عضو صف
+          <div class="check-grid">
+            {% for e in employees %}
+            <label class="check"><input type="checkbox" name="member_ids" value="{{ e.id }}" {% if e in queue.members %}checked{% endif %}> {{ e.full_name or e.username }}</label>
+            {% endfor %}
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" name="active" value="1" {% if queue.active %}checked{% endif %}> فعال</label>
+      </div>
+      <div class="form-actions">
+        <button type="submit">ذخیره صف</button>
+      </div>
+    </form>
+    <form method="post" action="/admin/ticket-settings/queues/{{ queue.id }}/delete" onsubmit="return confirm('این صف حذف شود؟');">
+      <button type="submit" class="btn-danger">حذف صف</button>
+    </form>
+  </details>
+  {% endfor %}
+  {% else %}
+  <p class="empty">هنوز صفی ثبت نشده است.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>وضعیت جدید</h2>
+  <form method="post" action="/admin/ticket-settings/statuses" class="form">
+    <div class="form-grid">
+      <label class="field">نام وضعیت
+        <input type="text" name="name" required placeholder="مثلاً در انتظار مشتری">
+      </label>
+      <label class="field">رنگ
+        <select name="color">
+          {% for key, label in colors.items() %}
+          <option value="{{ key }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" name="is_closed" value="1"> وضعیت پایانی (بسته)</label>
+    </div>
+    <div class="form-actions">
+      <button type="submit">افزودن وضعیت</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>وضعیت‌های موجود</h2>
+  {% if statuses %}
+  <table>
+    <thead><tr><th>نام</th><th>رنگ</th><th>پایانی</th><th></th></tr></thead>
+    <tbody>
+    {% for st in statuses %}
+      {% set fid = 'status-form-' ~ st.id %}
+      <tr>
+        <td>
+          <form id="{{ fid }}" method="post" action="/admin/ticket-settings/statuses/{{ st.id }}/update"></form>
+          <input type="text" name="name" value="{{ st.name }}" required form="{{ fid }}">
+        </td>
+        <td>
+          <select name="color" form="{{ fid }}">
+            {% for key, label in colors.items() %}
+            <option value="{{ key }}" {% if st.color == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td>
+          <label class="check"><input type="checkbox" name="is_closed" value="1" {% if st.is_closed %}checked{% endif %} form="{{ fid }}"> بسته</label>
+        </td>
+        <td class="actions">
+          <button type="submit" form="{{ fid }}">ذخیره</button>
+          <form method="post" action="/admin/ticket-settings/statuses/{{ st.id }}/delete" onsubmit="return confirm('این وضعیت حذف شود؟');" style="display:inline">
+            <button type="submit" class="btn-danger">حذف</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">هنوز وضعیتی ثبت نشده است.</p>
+  {% endif %}
+</section>
+{% endblock %}

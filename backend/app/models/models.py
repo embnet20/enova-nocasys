@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Table,
     Text,
     UniqueConstraint,
 )
@@ -71,6 +72,12 @@ class Customer(Base):
 
     services = relationship(
         "Service", back_populates="customer", cascade="all, delete-orphan"
+    )
+    tickets = relationship(
+        "Ticket",
+        back_populates="customer",
+        cascade="all, delete-orphan",
+        order_by="Ticket.id.desc()",
     )
 
     @property
@@ -192,6 +199,20 @@ class ServiceIP(Base):
     )
 
 
+class UserGroup(Base):
+    """گروه کاربری؛ دسترسی هر منو برای اعضای گروه: خواندن یا خواندن و نوشتن."""
+
+    __tablename__ = "user_groups"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(120), nullable=False, unique=True)
+    permissions = Column(Text, default="{}")  # JSON: {menu: read|write}
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    employees = relationship("Employee", back_populates="group")
+
+
 class Employee(Base):
     """کارمند سامانه با دسترسی به پنل ادمین یا پنل کارمند."""
 
@@ -202,10 +223,15 @@ class Employee(Base):
     full_name = Column(String(255), default="")
     role = Column(String(20), default="agent")  # admin | agent
     phone = Column(String(50), default="")
+    group_id = Column(
+        Integer, ForeignKey("user_groups.id"), nullable=True, index=True
+    )
     password_hash = Column(String(255), nullable=False)
     active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), default=utcnow)
     last_login_at = Column(DateTime(timezone=True), nullable=True)
+
+    group = relationship("UserGroup", back_populates="employees")
 
 
 class SupportTicket(Base):
@@ -269,6 +295,135 @@ class SupportCheck(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
     ticket = relationship("SupportTicket", back_populates="checks")
+    employee = relationship("Employee")
+
+
+ticket_queue_members = Table(
+    "ticket_queue_members",
+    Base.metadata,
+    Column(
+        "queue_id",
+        Integer,
+        ForeignKey("ticket_queues.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "employee_id",
+        Integer,
+        ForeignKey("employees.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+)
+
+
+class TicketQueue(Base):
+    """صف تیکت؛ کارمندان عضو صف، تیکت‌های آن صف را می‌بینند و جابه‌جا می‌کنند."""
+
+    __tablename__ = "ticket_queues"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(120), nullable=False, unique=True)
+    description = Column(Text, default="")
+    active = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    members = relationship("Employee", secondary=ticket_queue_members, lazy="selectin")
+
+
+class TicketStatus(Base):
+    """وضعیت تیکت؛ قابل تنظیم توسط مدیر سامانه."""
+
+    __tablename__ = "ticket_statuses"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(120), nullable=False, unique=True)
+    color = Column(String(20), default="gray")  # gray|blue|green|orange|red|purple
+    is_closed = Column(Boolean, default=False)
+    sort_order = Column(Integer, default=0)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+
+class Ticket(Base):
+    """تیکت مشتری؛ هر تیکت به یک مشتری و یک صف تعلق دارد."""
+
+    __tablename__ = "tickets"
+
+    id = Column(Integer, primary_key=True)
+    customer_id = Column(
+        Integer, ForeignKey("customers.id"), nullable=False, index=True
+    )
+    queue_id = Column(
+        Integer, ForeignKey("ticket_queues.id"), nullable=False, index=True
+    )
+    status_id = Column(
+        Integer, ForeignKey("ticket_statuses.id"), nullable=False, index=True
+    )
+    created_by = Column(
+        Integer, ForeignKey("employees.id"), nullable=True, index=True
+    )
+    subject = Column(String(255), default="")
+    description = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    customer = relationship("Customer", back_populates="tickets")
+    queue = relationship("TicketQueue")
+    status = relationship("TicketStatus")
+    creator = relationship("Employee", foreign_keys=[created_by])
+    comments = relationship(
+        "TicketComment",
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+        order_by="TicketComment.id",
+    )
+    events = relationship(
+        "TicketEvent",
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+        order_by="TicketEvent.id",
+    )
+
+
+class TicketComment(Base):
+    """نظر کارمند روی تیکت."""
+
+    __tablename__ = "ticket_comments"
+
+    id = Column(Integer, primary_key=True)
+    ticket_id = Column(
+        Integer, ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    employee_id = Column(
+        Integer, ForeignKey("employees.id"), nullable=True, index=True
+    )
+    body = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    ticket = relationship("Ticket", back_populates="comments")
+    employee = relationship("Employee")
+
+
+class TicketEvent(Base):
+    """رویداد ورک‌فلو تیکت: ایجاد، نظر، تغییر صف و تغییر وضعیت."""
+
+    __tablename__ = "ticket_events"
+
+    id = Column(Integer, primary_key=True)
+    ticket_id = Column(
+        Integer, ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    employee_id = Column(
+        Integer, ForeignKey("employees.id"), nullable=True, index=True
+    )
+    action = Column(String(30), default="")  # created|comment|queue|status
+    note = Column(Text, default="")
+    from_queue = Column(String(150), default="")
+    to_queue = Column(String(150), default="")
+    from_status = Column(String(150), default="")
+    to_status = Column(String(150), default="")
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    ticket = relationship("Ticket", back_populates="events")
     employee = relationship("Employee")
 
 

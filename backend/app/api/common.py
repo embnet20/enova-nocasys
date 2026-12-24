@@ -8,7 +8,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..core import customers, jalali, services
+from ..core import customers, jalali, permissions, services
 from ..core.auth import ROLE_LABELS
 from ..database import get_db
 from ..models import Employee
@@ -18,6 +18,8 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.globals["AUTH_ENABLED"] = True
 templates.env.globals["SITE_NAME"] = settings.site_name
 templates.env.globals["ROLE_LABELS"] = ROLE_LABELS
+templates.env.globals["MENU_LABELS"] = permissions.MENU_LABELS
+templates.env.globals["LEVEL_LABELS"] = permissions.LEVEL_LABELS
 templates.env.globals["CUSTOMER_TYPE_LABELS"] = customers.TYPE_LABELS
 templates.env.globals["CUSTOMER_STATUS_LABELS"] = customers.STATUS_LABELS
 templates.env.globals["GENDER_LABELS"] = customers.GENDER_LABELS
@@ -28,7 +30,20 @@ templates.env.filters["jalali_datetime"] = lambda value: jalali.format_jalali(
 
 
 def _inject_user(request: Request) -> dict:
-    return {"current_user": getattr(request.state, "user", None)}
+    user = getattr(request.state, "user", None)
+    label = ""
+    if user is not None:
+        if user.role == "admin":
+            label = ROLE_LABELS.get("admin", "مدیر سامانه")
+        elif user.group is not None:
+            label = user.group.name
+        else:
+            label = ROLE_LABELS.get(user.role, user.role)
+    return {
+        "current_user": user,
+        "perms": getattr(request.state, "perms", {}) or {},
+        "user_label": label,
+    }
 
 
 templates.context_processors.append(_inject_user)
@@ -37,7 +52,24 @@ templates.context_processors.append(_inject_user)
 def home_for(user: Employee | None) -> str:
     if user is None:
         return "/login"
-    return "/admin" if user.role == "admin" else "/agent"
+    if user.role == "admin":
+        return "/admin"
+    perms = permissions.permissions_for(user)
+    order = [
+        ("dashboard", "/agent"),
+        ("tickets", "/tickets"),
+        ("support", "/support"),
+        ("customers", "/agent/customers"),
+        ("services", "/agent/services"),
+        ("pop_sites", "/agent/pop-sites"),
+        ("reports", "/admin/reports"),
+        ("chat", "/agent/chat"),
+        ("integrations", "/admin/integrations"),
+    ]
+    for menu, url in order:
+        if perms.get(menu) in ("read", "write"):
+            return url
+    return "/agent"
 
 
 async def get_current_user(
@@ -48,6 +80,7 @@ async def get_current_user(
     if user is not None and not user.active:
         user = None
     request.state.user = user
+    request.state.perms = permissions.permissions_for(user) if user else {}
     return user
 
 
@@ -61,3 +94,16 @@ async def require_admin(user: Employee = Depends(require_staff)) -> Employee:
     if user.role != "admin":
         raise HTTPException(status_code=403, detail="این بخش فقط برای مدیر سامانه است")
     return user
+
+
+def require_permission(menu: str, level: str = "read"):
+    """وابستگی دسترسی: کاربر باید دسترسی خواندن یا نوشتن این منو را داشته باشد."""
+
+    async def dependency(user: Employee | None = Depends(get_current_user)) -> Employee:
+        if user is None:
+            raise HTTPException(status_code=303, headers={"Location": "/login"})
+        if not permissions.has_permission(user, menu, level):
+            raise HTTPException(status_code=403, detail="شما به این بخش دسترسی ندارید")
+        return user
+
+    return dependency

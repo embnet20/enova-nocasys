@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block title %}سرویس‌ها — {{ SITE_NAME }}{% endblock %}
 {% block content %}
-{% set base = '/admin/services' if can_edit else '/agent/services' %}
+{% set base = '/admin/services' if perms.get('services') == 'write' else '/agent/services' %}
+{% set cust_base = '/admin/customers' if perms.get('customers') == 'write' else '/agent/customers' %}
+{% set pop_base = '/admin/pop-sites' if perms.get('pop_sites') == 'write' else '/agent/pop-sites' %}
 <div class="page-head">
   <h1>سرویس‌ها</h1>
   {% if can_edit %}<a class="btn" href="/admin/services/new">سرویس جدید</a>{% endif %}
@@ -34,8 +36,8 @@
   {% for s in services %}
     <tr>
       <td><code>{{ s.code }}</code></td>
-      <td><a href="{{ base.rsplit('/', 1)[0] }}/customers/{{ s.customer_id }}">{{ s.customer.display_name if s.customer else '—' }}</a></td>
-      <td>{% if s.pop_site %}<a href="{{ base.rsplit('/', 1)[0] }}/pop-sites/{{ s.pop_site_id }}">{{ s.pop_site.name }}</a>{% else %}—{% endif %}</td>
+      <td>{% if perms.get('customers') %}<a href="{{ cust_base }}/{{ s.customer_id }}">{{ s.customer.display_name if s.customer else '—' }}</a>{% else %}{{ s.customer.display_name if s.customer else '—' }}{% endif %}</td>
+      <td>{% if s.pop_site %}{% if perms.get('pop_sites') %}<a href="{{ pop_base }}/{{ s.pop_site_id }}">{{ s.pop_site.name }}</a>{% else %}{{ s.pop_site.name }}{% endif %}{% else %}—{% endif %}</td>
       <td>{{ s.service_type or '—' }}</td>
       <td>{{ s.medium or '—' }}</td>
       <td>{{ s.bandwidth_mbps }} مگ</td>

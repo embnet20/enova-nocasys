@@ -105,11 +105,15 @@ def _reset_legacy_schema(conn) -> None:
 def _ensure_columns(conn) -> None:
     """افزودن ستون‌های جدید به جدول‌های موجود، بدون پاک‌کردن داده‌ها."""
     inspector = sa_inspect(conn)
-    if "services" not in inspector.get_table_names():
-        return
-    columns = {column["name"] for column in inspector.get_columns("services")}
-    if "ap_ip" not in columns:
-        conn.execute(text("ALTER TABLE services ADD COLUMN ap_ip VARCHAR(64)"))
+    tables = set(inspector.get_table_names())
+    if "services" in tables:
+        columns = {column["name"] for column in inspector.get_columns("services")}
+        if "ap_ip" not in columns:
+            conn.execute(text("ALTER TABLE services ADD COLUMN ap_ip VARCHAR(64)"))
+    if "employees" in tables:
+        columns = {column["name"] for column in inspector.get_columns("employees")}
+        if "group_id" not in columns:
+            conn.execute(text("ALTER TABLE employees ADD COLUMN group_id INTEGER"))
 
 
 def init_db() -> None:

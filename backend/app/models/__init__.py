@@ -8,6 +8,12 @@ from .models import (  # noqa: F401
     ServiceIP,
     SupportCheck,
     SupportTicket,
+    Ticket,
+    TicketComment,
+    TicketEvent,
+    TicketQueue,
+    TicketStatus,
+    UserGroup,
     utcnow,
 )
 
@@ -21,5 +27,11 @@ __all__ = [
     "ServiceIP",
     "SupportCheck",
     "SupportTicket",
+    "Ticket",
+    "TicketComment",
+    "TicketEvent",
+    "TicketQueue",
+    "TicketStatus",
+    "UserGroup",
     "utcnow",
 ]

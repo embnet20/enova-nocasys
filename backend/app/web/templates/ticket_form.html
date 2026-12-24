@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}تیکت جدید — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>تیکت جدید</h1>
+  <a class="btn-ghost" href="/tickets">بازگشت به فهرست</a>
+</div>
+
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+{% if not queues %}
+<p class="error box">هیچ صفی برای شما تعریف نشده است. مدیر سامانه باید در «تنظیمات تیکت» یک صف به شما اختصاص دهد.</p>
+{% else %}
+<form method="post" action="/tickets" class="form">
+  <section class="panel">
+    <h2>اطلاعات تیکت</h2>
+    <div class="form-grid">
+      <label class="field wide">مشتری
+        <select name="customer_id" required>
+          <option value="">— انتخاب مشتری —</option>
+          {% for c in customers %}
+          <option value="{{ c.id }}" {% if values.customer_id|string == c.id|string %}selected{% endif %}>
+            {{ c.code }} — {{ c.display_name }}
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">صف
+        <select name="queue_id" required>
+          <option value="">— انتخاب صف —</option>
+          {% for queue in queues %}
+          <option value="{{ queue.id }}" {% if values.queue_id|string == queue.id|string %}selected{% endif %}>{{ queue.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">وضعیت
+        <select name="status_id" required>
+          {% for st in statuses %}
+          <option value="{{ st.id }}" {% if values.status_id|string == st.id|string %}selected{% endif %}>{{ st.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field wide">موضوع
+        <input type="text" name="subject" value="{{ values.subject }}" required placeholder="مثلاً قطعی اینترنت مشتری">
+      </label>
+      <label class="field wide">شرح
+        <textarea name="description" rows="5" placeholder="توضیحات مشکل یا درخواست مشتری">{{ values.description }}</textarea>
+      </label>
+    </div>
+  </section>
+  <div class="form-actions">
+    <button type="submit">ثبت تیکت</button>
+    <a class="btn-ghost" href="/tickets">انصراف</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

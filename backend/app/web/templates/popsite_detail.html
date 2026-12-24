@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% block title %}پاپ سایت {{ popsite.name }} — {{ SITE_NAME }}{% endblock %}
 {% block content %}
-{% set base = '/admin' if can_edit else '/agent' %}
+{% set base = '/admin/pop-sites' if perms.get('pop_sites') == 'write' else '/agent/pop-sites' %}
+{% set svc_base = '/admin/services' if perms.get('services') == 'write' else '/agent/services' %}
 {% if saved %}<p class="ok box">اطلاعات پاپ سایت با موفقیت ذخیره شد.</p>{% endif %}
 <div class="page-head">
   <h1>پاپ سایت {{ popsite.name }}</h1>
   {% if can_edit %}<a class="btn" href="/admin/pop-sites/{{ popsite.id }}/edit">ویرایش</a>{% endif %}
-  <a class="btn-ghost" href="{{ base }}/pop-sites">بازگشت</a>
+  <a class="btn-ghost" href="{{ base }}">بازگشت</a>
 </div>
 
 <section class="panel">
@@ -39,7 +40,7 @@
     <tbody>
     {% for s in services %}
       <tr>
-        <td><a href="{{ base }}/services/{{ s.id }}"><code>{{ s.code }}</code></a></td>
+        <td>{% if perms.get('services') %}<a href="{{ svc_base }}/{{ s.id }}"><code>{{ s.code }}</code></a>{% else %}<code>{{ s.code }}</code>{% endif %}</td>
         <td>{{ s.customer.display_name if s.customer else '—' }}</td>
         <td>{{ s.service_type or '—' }}</td>
         <td>{{ s.station_ip or '—' }}</td>

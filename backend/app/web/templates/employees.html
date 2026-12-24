@@ -3,6 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h1>مدیریت کارمندان</h1>
+  <a class="btn-ghost" href="/admin/groups">گروه‌های کاربری</a>
 </div>
 
 {% if saved %}<p class="ok box">تغییرات با موفقیت ذخیره شد.</p>{% endif %}
@@ -20,10 +21,18 @@
     <label class="field">نام و نام خانوادگی
       <input type="text" name="full_name">
     </label>
-    <label class="field">نقش
+    <label class="field">نوع کاربر
       <select name="role">
-        <option value="agent">کارمند پشتیبانی</option>
+        <option value="agent">کارمند</option>
         <option value="admin">مدیر سامانه</option>
+      </select>
+    </label>
+    <label class="field">گروه کاربری
+      <select name="group_id">
+        <option value="0">پیش‌فرض (کارمند پشتیبانی)</option>
+        {% for g in groups %}
+        <option value="{{ g.id }}">{{ g.name }}</option>
+        {% endfor %}
       </select>
     </label>
     <label class="field">تلفن
@@ -33,12 +42,13 @@
       <button type="submit">افزودن کارمند</button>
     </div>
   </form>
+  <p class="muted">مدیر سامانه همهٔ دسترسی‌ها را دارد. دسترسی کارمندان از گروه کاربری آن‌ها تعیین می‌شود.</p>
 </section>
 
 <section class="panel">
   <h2>کارمندان</h2>
   <table>
-    <thead><tr><th>نام کاربری</th><th>نام</th><th>نقش</th><th>تلفن</th><th>آخرین ورود</th><th>وضعیت</th><th></th></tr></thead>
+    <thead><tr><th>نام کاربری</th><th>نام</th><th>نوع کاربر</th><th>گروه کاربری</th><th>تلفن</th><th>آخرین ورود</th><th>وضعیت</th><th></th></tr></thead>
     <tbody>
     {% for row in employee_rows %}
       {% set e = row.employee %}
@@ -46,6 +56,7 @@
         <td>{{ e.username }}</td>
         <td>{{ e.full_name or '—' }}</td>
         <td>{{ row.role_label }}</td>
+        <td>{{ row.group_label }}</td>
         <td>{{ e.phone or '—' }}</td>
         <td>{{ e.last_login_at|jalali_datetime }}</td>
         <td>{{ 'فعال' if e.active else 'غیرفعال' }}</td>
@@ -55,8 +66,14 @@
             <form method="post" action="/admin/employees/{{ e.id }}/update" class="stack">
               <input type="text" name="full_name" value="{{ e.full_name }}" placeholder="نام کامل">
               <select name="role">
-                <option value="agent" {% if e.role == 'agent' %}selected{% endif %}>کارمند پشتیبانی</option>
+                <option value="agent" {% if e.role == 'agent' %}selected{% endif %}>کارمند</option>
                 <option value="admin" {% if e.role == 'admin' %}selected{% endif %}>مدیر سامانه</option>
+              </select>
+              <select name="group_id">
+                <option value="0">پیش‌فرض (کارمند پشتیبانی)</option>
+                {% for g in groups %}
+                <option value="{{ g.id }}" {% if e.group_id == g.id %}selected{% endif %}>{{ g.name }}</option>
+                {% endfor %}
               </select>
               <input type="text" name="phone" value="{{ e.phone }}" placeholder="تلفن">
               <input type="password" name="password" placeholder="رمز جدید (اختیاری)" minlength="6">

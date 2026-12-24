@@ -1,21 +1,23 @@
 {% extends "base.html" %}
 {% block title %}سرویس {{ service.code }} — {{ SITE_NAME }}{% endblock %}
 {% block content %}
-{% set base = '/admin' if can_edit else '/agent' %}
+{% set base = '/admin/services' if perms.get('services') == 'write' else '/agent/services' %}
+{% set cust_base = '/admin/customers' if perms.get('customers') == 'write' else '/agent/customers' %}
+{% set pop_base = '/admin/pop-sites' if perms.get('pop_sites') == 'write' else '/agent/pop-sites' %}
 {% if saved %}<p class="ok box">سرویس با موفقیت ذخیره شد.</p>{% endif %}
 <div class="page-head">
   <h1>سرویس {{ service.code }}</h1>
-  <a class="btn" href="/support/new?service_id={{ service.id }}">درخواست پشتیبانی</a>
+  {% if perms.get('support') == 'write' %}<a class="btn" href="/support/new?service_id={{ service.id }}">درخواست پشتیبانی</a>{% endif %}
   {% if can_edit %}<a class="btn-ghost" href="/admin/services/{{ service.id }}/edit">ویرایش سرویس</a>{% endif %}
-  <a class="btn-ghost" href="{{ base }}/services">بازگشت</a>
+  <a class="btn-ghost" href="{{ base }}">بازگشت</a>
 </div>
 
 <section class="panel">
   <h2>اطلاعات سرویس</h2>
   <div class="detail-grid">
     <div><span>کد سرویس</span><strong>{{ service.code }}</strong></div>
-    <div><span>مشتری</span><strong><a href="{{ base }}/customers/{{ service.customer_id }}">{{ service.customer.display_name if service.customer else '—' }}</a></strong></div>
-    <div><span>پاپ سایت</span><strong>{% if service.pop_site %}<a href="{{ base }}/pop-sites/{{ service.pop_site_id }}">{{ service.pop_site.name }}</a>{% else %}—{% endif %}</strong></div>
+    <div><span>مشتری</span><strong>{% if service.customer %}{% if perms.get('customers') %}<a href="{{ cust_base }}/{{ service.customer_id }}">{{ service.customer.display_name }}</a>{% else %}{{ service.customer.display_name }}{% endif %}{% else %}—{% endif %}</strong></div>
+    <div><span>پاپ سایت</span><strong>{% if service.pop_site %}{% if perms.get('pop_sites') %}<a href="{{ pop_base }}/{{ service.pop_site_id }}">{{ service.pop_site.name }}</a>{% else %}{{ service.pop_site.name }}{% endif %}{% else %}—{% endif %}</strong></div>
     <div><span>شماره بایگانی</span><strong>{{ service.archive_no or '—' }}</strong></div>
     <div><span>فیزیک قرارداد</span><strong>{{ service.contract_physical or '—' }}</strong></div>
     <div><span>بستر ارتباطی</span><strong>{{ service.medium or '—' }}</strong></div>

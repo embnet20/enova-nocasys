@@ -14,7 +14,7 @@ from ..integrations.ai import ai
 from ..integrations.prtg import prtg
 from ..integrations.telegram import telegram
 from ..models import Employee
-from .common import require_admin, require_staff, templates
+from .common import require_permission, templates
 
 router = APIRouter()
 
@@ -25,7 +25,7 @@ async def admin_integrations(
     request: Request,
     msg: str = "",
     ok: str = "",
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("integrations", "read")),
 ):
     return templates.TemplateResponse(
         "integrations.html",
@@ -58,7 +58,9 @@ async def _run_test(kind: str) -> dict:
 
 
 @router.post("/admin/integrations/test/{kind}")
-async def admin_integrations_test(kind: str, user: Employee = Depends(require_admin)):
+async def admin_integrations_test(
+    kind: str, user: Employee = Depends(require_permission("integrations", "write"))
+):
     result = await _run_test(kind)
     flag = "1" if result.get("ok") else "0"
     message = quote(str(result.get("message") or ""))
@@ -89,7 +91,7 @@ def _chat_page(
 async def admin_chat(
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("chat", "read")),
 ):
     return _chat_page(request, db, user)
 
@@ -99,7 +101,7 @@ async def admin_chat_send(
     request: Request,
     message: str = Form(""),
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("chat", "write")),
 ):
     error = ""
     try:
@@ -113,7 +115,7 @@ async def admin_chat_send(
 async def agent_chat(
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("chat", "read")),
 ):
     return _chat_page(request, db, user)
 
@@ -123,7 +125,7 @@ async def agent_chat_send(
     request: Request,
     message: str = Form(""),
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("chat", "write")),
 ):
     error = ""
     try:

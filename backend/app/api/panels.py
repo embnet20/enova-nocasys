@@ -7,14 +7,15 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
-from ..core import auth, customers, popsites, reports, services
+from ..core import auth, customers, permissions, popsites, reports, services
+from ..core import tickets as tickets_core
 from ..database import get_db
-from ..models import Customer, Employee, PopSite, Service
+from ..models import Customer, Employee, PopSite, Service, UserGroup
 from .common import (
     get_current_user,
     home_for,
     require_admin,
-    require_staff,
+    require_permission,
     templates,
 )
 
@@ -82,7 +83,7 @@ async def admin_dashboard(
 async def admin_reports(
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("reports", "read")),
 ):
     return templates.TemplateResponse(
         "reports.html",
@@ -112,7 +113,7 @@ async def admin_customers(
     type: str = "",
     status: str = "",
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("customers", "write")),
 ):
     return templates.TemplateResponse(
         "customers.html",
@@ -132,7 +133,7 @@ async def admin_customer_new(
     request: Request,
     type: str = "individual",
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("customers", "write")),
 ):
     type_ = type if type in customers.TYPE_LABELS else customers.TYPE_INDIVIDUAL
     values = {key: "" for key in customers.CUSTOMER_FIELDS}
@@ -146,7 +147,7 @@ async def admin_customer_new(
 async def admin_customer_create(
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("customers", "write")),
 ):
     form = await request.form()
     values = {key: str(form.get(key, "")).strip() for key in customers.CUSTOMER_FIELDS}
@@ -167,17 +168,22 @@ async def admin_customer_detail(
     request: Request,
     saved: str = "",
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("customers", "write")),
 ):
     customer = db.get(Customer, cid)
     if customer is None:
         raise HTTPException(404)
+    can_view_tickets = permissions.has_permission(user, "tickets", "read")
     return templates.TemplateResponse(
         "customer_detail.html",
         {
             "request": request,
             "customer": customer,
             "services": customer.services,
+            "customer_tickets": tickets_core.customer_tickets(db, customer.id, user)
+            if can_view_tickets
+            else [],
+            "can_view_tickets": can_view_tickets,
             "saved": saved,
             "can_edit": True,
         },
@@ -189,7 +195,7 @@ async def admin_customer_edit(
     cid: int,
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("customers", "write")),
 ):
     customer = db.get(Customer, cid)
     if customer is None:
@@ -207,7 +213,7 @@ async def admin_customer_update(
     cid: int,
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("customers", "write")),
 ):
     customer = db.get(Customer, cid)
     if customer is None:
@@ -269,7 +275,7 @@ async def admin_popsites(
     request: Request,
     q: str = "",
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("pop_sites", "write")),
 ):
     return templates.TemplateResponse(
         "popsites.html",
@@ -287,7 +293,7 @@ async def admin_popsites(
 async def admin_popsite_new(
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("pop_sites", "write")),
 ):
     values = {key: "" for key in popsites.POP_SITE_FIELDS}
     return templates.TemplateResponse(
@@ -299,7 +305,7 @@ async def admin_popsite_new(
 async def admin_popsite_create(
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("pop_sites", "write")),
 ):
     form = await request.form()
     values = {key: str(form.get(key, "")).strip() for key in popsites.POP_SITE_FIELDS}
@@ -320,7 +326,7 @@ async def admin_popsite_detail(
     request: Request,
     saved: str = "",
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("pop_sites", "write")),
 ):
     popsite = db.get(PopSite, pid)
     if popsite is None:
@@ -342,7 +348,7 @@ async def admin_popsite_edit(
     pid: int,
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("pop_sites", "write")),
 ):
     popsite = db.get(PopSite, pid)
     if popsite is None:
@@ -358,7 +364,7 @@ async def admin_popsite_update(
     pid: int,
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("pop_sites", "write")),
 ):
     popsite = db.get(PopSite, pid)
     if popsite is None:
@@ -381,7 +387,7 @@ async def agent_popsites(
     request: Request,
     q: str = "",
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("pop_sites", "read")),
 ):
     return templates.TemplateResponse(
         "popsites.html",
@@ -390,7 +396,7 @@ async def agent_popsites(
             "popsites": popsites.search_popsites(db, q),
             "q": q,
             "saved": "",
-            "can_edit": False,
+            "can_edit": permissions.has_permission(user, "pop_sites", "write"),
         },
     )
 
@@ -400,7 +406,7 @@ async def agent_popsite_detail(
     pid: int,
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("pop_sites", "read")),
 ):
     popsite = db.get(PopSite, pid)
     if popsite is None:
@@ -412,7 +418,7 @@ async def agent_popsite_detail(
             "popsite": popsite,
             "services": popsite.services,
             "saved": "",
-            "can_edit": False,
+            "can_edit": permissions.has_permission(user, "pop_sites", "write"),
         },
     )
 
@@ -425,7 +431,7 @@ async def admin_services(
     service_type: str = "",
     pop_site_id: int = 0,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("services", "write")),
 ):
     return templates.TemplateResponse(
         "services.html",
@@ -449,7 +455,7 @@ async def admin_service_new(
     request: Request,
     customer_id: int = 0,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("services", "write")),
 ):
     values = {key: "" for key in services.SERVICE_FIELDS}
     values["customer_id"] = str(customer_id or "")
@@ -462,7 +468,7 @@ async def admin_service_new(
 async def admin_service_create(
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("services", "write")),
 ):
     form = await request.form()
     values, static_ips = _read_service_form(form)
@@ -483,7 +489,7 @@ async def admin_service_detail(
     request: Request,
     saved: str = "",
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("services", "write")),
 ):
     service = db.get(Service, sid)
     if service is None:
@@ -499,7 +505,7 @@ async def admin_service_edit(
     sid: int,
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("services", "write")),
 ):
     service = db.get(Service, sid)
     if service is None:
@@ -521,7 +527,7 @@ async def admin_service_update(
     sid: int,
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_admin),
+    user: Employee = Depends(require_permission("services", "write")),
 ):
     service = db.get(Service, sid)
     if service is None:
@@ -555,6 +561,7 @@ async def admin_employees(
         {
             "request": request,
             "employee_rows": auth.employee_rows(db),
+            "groups": permissions.group_options(db),
             "error": error,
             "saved": saved,
         },
@@ -568,12 +575,19 @@ async def admin_employee_create(
     full_name: str = Form(""),
     role: str = Form("agent"),
     phone: str = Form(""),
+    group_id: int = Form(0),
     db: Session = Depends(get_db),
     user: Employee = Depends(require_admin),
 ):
     try:
         auth.create_employee(
-            db, username, password, full_name=full_name, role=role, phone=phone
+            db,
+            username,
+            password,
+            full_name=full_name,
+            role=role,
+            phone=phone,
+            group_id=group_id or None,
         )
     except ValueError as exc:
         return RedirectResponse(
@@ -589,6 +603,7 @@ async def admin_employee_update(
     role: str = Form("agent"),
     phone: str = Form(""),
     password: str = Form(""),
+    group_id: int = Form(0),
     active: str = Form(""),
     db: Session = Depends(get_db),
     user: Employee = Depends(require_admin),
@@ -605,6 +620,7 @@ async def admin_employee_update(
             phone=phone,
             active=bool(active),
             password=password,
+            group_id=group_id or None,
         )
     except ValueError as exc:
         return RedirectResponse(
@@ -613,12 +629,95 @@ async def admin_employee_update(
     return RedirectResponse("/admin/employees?saved=1", status_code=303)
 
 
+# ---------- گروه‌های کاربری ----------
+@router.get("/admin/groups", response_class=HTMLResponse)
+async def admin_groups(
+    request: Request,
+    error: str = "",
+    saved: str = "",
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_admin),
+):
+    return templates.TemplateResponse(
+        "groups.html",
+        {
+            "request": request,
+            "group_rows": permissions.group_rows(db),
+            "default_perms": permissions.DEFAULT_AGENT,
+            "error": error,
+            "saved": saved,
+        },
+    )
+
+
+@router.post("/admin/groups")
+async def admin_group_create(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_admin),
+):
+    form = await request.form()
+    perms = {
+        menu: str(form.get(f"perm_{menu}", "none"))
+        for menu in permissions.MENU_LABELS
+    }
+    try:
+        permissions.create_group(db, str(form.get("name", "")), perms)
+    except ValueError as exc:
+        return RedirectResponse(
+            f"/admin/groups?error={quote(str(exc))}", status_code=303
+        )
+    return RedirectResponse("/admin/groups?saved=1", status_code=303)
+
+
+@router.post("/admin/groups/{gid}/update")
+async def admin_group_update(
+    gid: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_admin),
+):
+    group = db.get(UserGroup, gid)
+    if group is None:
+        raise HTTPException(404)
+    form = await request.form()
+    perms = {
+        menu: str(form.get(f"perm_{menu}", "none"))
+        for menu in permissions.MENU_LABELS
+    }
+    try:
+        permissions.update_group(db, group, str(form.get("name", "")), perms)
+    except ValueError as exc:
+        return RedirectResponse(
+            f"/admin/groups?error={quote(str(exc))}", status_code=303
+        )
+    return RedirectResponse("/admin/groups?saved=1", status_code=303)
+
+
+@router.post("/admin/groups/{gid}/delete")
+async def admin_group_delete(
+    gid: int,
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_admin),
+):
+    group = db.get(UserGroup, gid)
+    if group is None:
+        raise HTTPException(404)
+    try:
+        permissions.delete_group(db, group)
+    except ValueError as exc:
+        return RedirectResponse(
+            f"/admin/groups?error={quote(str(exc))}", status_code=303
+        )
+    return RedirectResponse("/admin/groups?saved=1", status_code=303)
+
+
 # ---------- پنل کارمند ----------
 @router.get("/agent", response_class=HTMLResponse)
 async def agent_dashboard(
     request: Request,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("dashboard", "read")),
 ):
     report = reports.build_report(db)
     return templates.TemplateResponse(
@@ -633,7 +732,7 @@ async def agent_customers(
     type: str = "",
     status: str = "",
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("customers", "read")),
 ):
     return templates.TemplateResponse(
         "customers.html",
@@ -643,7 +742,7 @@ async def agent_customers(
             "q": q,
             "type": type,
             "status": status,
-            "can_edit": False,
+            "can_edit": permissions.has_permission(user, "customers", "write"),
         },
     )
 
@@ -652,20 +751,26 @@ async def agent_customers(
 async def agent_customer_detail(
     cid: int,
     request: Request,
+    saved: str = "",
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("customers", "read")),
 ):
     customer = db.get(Customer, cid)
     if customer is None:
         raise HTTPException(404)
+    can_view_tickets = permissions.has_permission(user, "tickets", "read")
     return templates.TemplateResponse(
         "customer_detail.html",
         {
             "request": request,
             "customer": customer,
             "services": customer.services,
-            "saved": "",
-            "can_edit": False,
+            "customer_tickets": tickets_core.customer_tickets(db, customer.id, user)
+            if can_view_tickets
+            else [],
+            "can_view_tickets": can_view_tickets,
+            "saved": saved,
+            "can_edit": permissions.has_permission(user, "customers", "write"),
         },
     )
 
@@ -677,7 +782,7 @@ async def agent_services(
     service_type: str = "",
     pop_site_id: int = 0,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("services", "read")),
 ):
     return templates.TemplateResponse(
         "services.html",
@@ -691,7 +796,7 @@ async def agent_services(
             "pop_site_id": pop_site_id,
             "pop_sites": popsites.popsite_options(db),
             "service_types": services.service_type_options(db),
-            "can_edit": False,
+            "can_edit": permissions.has_permission(user, "services", "write"),
         },
     )
 
@@ -700,13 +805,19 @@ async def agent_services(
 async def agent_service_detail(
     sid: int,
     request: Request,
+    saved: str = "",
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("services", "read")),
 ):
     service = db.get(Service, sid)
     if service is None:
         raise HTTPException(404)
     return templates.TemplateResponse(
         "service_detail.html",
-        {"request": request, "service": service, "saved": "", "can_edit": False},
+        {
+            "request": request,
+            "service": service,
+            "saved": saved,
+            "can_edit": permissions.has_permission(user, "services", "write"),
+        },
     )

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}گروه‌های کاربری — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>گروه‌های کاربری</h1>
+  <a class="btn-ghost" href="/admin/employees">کارمندان</a>
+</div>
+
+{% if saved %}<p class="ok box">تغییرات با موفقیت ذخیره شد.</p>{% endif %}
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<p class="muted">
+  دسترسی هر منو را برای هر گروه تعیین کنید: بدون دسترسی، فقط خواندن، یا خواندن و نوشتن.
+  هر کارمند از گروه خود دسترسی می‌گیرد؛ مدیر سامانه همیشه دسترسی کامل دارد.
+</p>
+
+<section class="panel">
+  <h2>گروه جدید</h2>
+  <form method="post" action="/admin/groups" class="form">
+    <div class="form-grid">
+      <label class="field wide">نام گروه
+        <input type="text" name="name" required placeholder="مثلاً کارشناس پشتیبانی">
+      </label>
+    </div>
+    <table class="perms-table">
+      <thead><tr><th>منو</th><th>سطح دسترسی</th></tr></thead>
+      <tbody>
+      {% for menu, label in MENU_LABELS.items() %}
+        <tr>
+          <td>{{ label }}</td>
+          <td>
+            <select name="perm_{{ menu }}">
+              {% for level, level_label in LEVEL_LABELS.items() %}
+              <option value="{{ level }}" {% if (default_perms.get(menu, 'none') == level) %}selected{% endif %}>{{ level_label }}</option>
+              {% endfor %}
+            </select>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="form-actions">
+      <button type="submit">افزودن گروه</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>گروه‌های موجود</h2>
+  {% if group_rows %}
+  {% for row in group_rows %}
+  {% set g = row.group %}
+  <details class="group-box" {% if loop.first %}{% endif %}>
+    <summary>
+      <strong>{{ g.name }}</strong>
+      <span class="muted"> · {{ row.member_count }} کارمند</span>
+    </summary>
+    <form method="post" action="/admin/groups/{{ g.id }}/update" class="form">
+      <div class="form-grid">
+        <label class="field wide">نام گروه
+          <input type="text" name="name" value="{{ g.name }}" required>
+        </label>
+      </div>
+      <table class="perms-table">
+        <thead><tr><th>منو</th><th>سطح دسترسی</th></tr></thead>
+        <tbody>
+        {% for menu, label in MENU_LABELS.items() %}
+          <tr>
+            <td>{{ label }}</td>
+            <td>
+              <select name="perm_{{ menu }}">
+                {% for level, level_label in LEVEL_LABELS.items() %}
+                <option value="{{ level }}" {% if row.perms.get(menu, 'none') == level %}selected{% endif %}>{{ level_label }}</option>
+                {% endfor %}
+              </select>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <div class="form-actions">
+        <button type="submit">ذخیره</button>
+      </div>
+    </form>
+    <form method="post" action="/admin/groups/{{ g.id }}/delete" onsubmit="return confirm('این گروه حذف شود؟');">
+      <button type="submit" class="btn-danger">حذف گروه</button>
+    </form>
+  </details>
+  {% endfor %}
+  {% else %}
+  <p class="empty">هنوز گروهی ثبت نشده است. کارمندان بدون گروه، دسترسی پیش‌فرض کارمند پشتیبانی را دارند.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -9,12 +9,15 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
+from .api.tickets import router as tickets_router
 from .api.panels import router as panels_router
 from .api.support import router as support_router
 from .api.support_cases import router as support_cases_router
 from .api.webhooks import router as webhooks_router
 from .config import settings
 from .core.auth import ensure_default_admin
+from .core.permissions import ensure_default_group
+from .core.tickets import ensure_defaults as ensure_ticket_defaults
 from .database import SessionLocal, init_db
 
 STATIC_DIR = Path(__file__).resolve().parent / "web" / "static"
@@ -29,6 +32,8 @@ async def lifespan(app: FastAPI):
             db = SessionLocal()
             try:
                 ensure_default_admin(db)
+                ensure_default_group(db)
+                ensure_ticket_defaults(db)
             finally:
                 db.close()
             break
@@ -42,6 +47,7 @@ app = FastAPI(title="Support Assistant", lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, max_age=86400 * 7)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(panels_router)
+app.include_router(tickets_router)
 app.include_router(support_router)
 app.include_router(support_cases_router)
 app.include_router(webhooks_router)

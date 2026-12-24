@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}تیکت #{{ ticket.id }} — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+{% if saved %}<p class="ok box">تغییرات تیکت ذخیره شد.</p>{% endif %}
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<div class="page-head">
+  <h1>تیکت #{{ ticket.id }}: {{ ticket.subject }}</h1>
+  {% if ticket.status %}<span class="pill pill-{{ ticket.status.color }}">{{ ticket.status.name }}</span>{% endif %}
+  <a class="btn-ghost" href="/tickets">بازگشت به فهرست</a>
+</div>
+
+<section class="panel">
+  <h2>مشخصات تیکت</h2>
+  <div class="detail-grid">
+    <div><span>مشتری</span><strong>
+      {% if perms.get('customers') %}
+      {% set cust_base = '/admin/customers' if perms.get('customers') == 'write' else '/agent/customers' %}
+      <a href="{{ cust_base }}/{{ ticket.customer_id }}">{{ ticket.customer.display_name if ticket.customer else '—' }}</a>
+      {% else %}{{ ticket.customer.display_name if ticket.customer else '—' }}{% endif %}
+    </strong></div>
+    <div><span>صف</span><strong>{{ ticket.queue.name if ticket.queue else '—' }}</strong></div>
+    <div><span>وضعیت</span><strong>{% if ticket.status %}<span class="pill pill-{{ ticket.status.color }}">{{ ticket.status.name }}</span>{% else %}—{% endif %}</strong></div>
+    <div><span>ثبت‌کننده</span><strong>{{ ticket.creator.full_name or ticket.creator.username if ticket.creator else '—' }}</strong></div>
+    <div><span>تاریخ ثبت</span><strong>{{ ticket.created_at|jalali_datetime }}</strong></div>
+    <div><span>آخرین به‌روزرسانی</span><strong>{{ ticket.updated_at|jalali_datetime }}</strong></div>
+    <div class="wide"><span>شرح</span><strong>{{ ticket.description or '—' }}</strong></div>
+  </div>
+</section>
+
+{% if can_write %}
+<div class="grid-2">
+  <section class="panel">
+    <h2>تغییر وضعیت</h2>
+    <form method="post" action="/tickets/{{ ticket.id }}/status" class="filters">
+      <select name="status_id" required>
+        {% for st in statuses %}
+        <option value="{{ st.id }}" {% if ticket.status_id == st.id %}selected{% endif %}>{{ st.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">ذخیره وضعیت</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>انتقال به صف دیگر</h2>
+    {% if move_queues %}
+    <form method="post" action="/tickets/{{ ticket.id }}/move" class="filters">
+      <select name="queue_id" required>
+        <option value="">— انتخاب صف مقصد —</option>
+        {% for queue in move_queues %}
+        <option value="{{ queue.id }}">{{ queue.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">انتقال</button>
+    </form>
+    {% else %}
+    <p class="muted">صف دیگری برای شما تعریف نشده است.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel">
+  <h2>ثبت نظر</h2>
+  <form method="post" action="/tickets/{{ ticket.id }}/comment" class="form">
+    <div class="form-grid">
+      <label class="field wide">نظر کارمند
+        <textarea name="body" rows="4" required placeholder="نظر یا نتیجهٔ بررسی خود را بنویسید…"></textarea>
+      </label>
+    </div>
+    <div class="form-actions">
+      <button type="submit">ثبت نظر</button>
+    </div>
+  </form>
+</section>
+{% else %}
+<p class="muted box">دسترسی شما به تیکت‌ها فقط خواندن است.</p>
+{% endif %}
+
+<section class="panel">
+  <h2>نظرها ({{ ticket.comments|length }})</h2>
+  {% if ticket.comments %}
+  <div class="comments">
+    {% for c in ticket.comments %}
+    <div class="comment">
+      <div class="comment-meta">
+        <strong>{{ c.employee.full_name or c.employee.username if c.employee else '—' }}</strong>
+        <span class="muted">{{ c.created_at|jalali_datetime }}</span>
+      </div>
+      <div class="msg-body">{{ c.body }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">هنوز نظری روی این تیکت ثبت نشده است.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>ورک‌فلو تیکت</h2>
+  {% if timeline %}
+  <ol class="timeline">
+    {% for item in timeline %}
+    <li class="timeline-item">
+      <span class="timeline-dot dot-{{ item.kind }}"></span>
+      <div class="timeline-body">
+        <div class="timeline-meta">
+          <strong>{{ item.title }}</strong>
+          <span class="muted">{{ item.actor }} · {{ item.created_at|jalali_datetime }}</span>
+        </div>
+        {% if item.detail %}<div class="timeline-detail">{{ item.detail }}</div>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="empty">رویدادی برای این تیکت ثبت نشده است.</p>
+  {% endif %}
+</section>
+{% endblock %}

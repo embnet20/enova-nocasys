@@ -24,9 +24,13 @@
       <p class="empty">هنوز گفتگویی انجام نشده است.</p>
     {% endif %}
   </div>
+  {% if perms.get('chat') == 'write' %}
   <form method="post" action="{{ chat_path }}" class="chat-form">
     <textarea name="message" rows="3" placeholder="پرسش خود را بنویسید…" required></textarea>
     <button type="submit">ارسال</button>
   </form>
+  {% else %}
+  <p class="muted">دسترسی شما فقط خواندن گفتگو است.</p>
+  {% endif %}
 </section>
 {% endblock %}

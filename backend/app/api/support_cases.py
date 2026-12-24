@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from ..core import support_cases
 from ..database import get_db
 from ..models import TICKET_STATUS_LABELS, Employee, Service, SupportCheck, SupportTicket
-from .common import require_staff, templates
+from .common import require_permission, templates
 
 router = APIRouter()
 
@@ -75,7 +75,7 @@ async def support_list(
     request: Request,
     status: str = "",
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("support", "read")),
 ):
     query = db.query(SupportTicket)
     if status in TICKET_STATUS_LABELS:
@@ -96,7 +96,7 @@ async def support_new(
     request: Request,
     service_id: int = 0,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("support", "write")),
 ):
     service = db.get(Service, service_id) if service_id else None
     return templates.TemplateResponse(
@@ -111,7 +111,7 @@ async def support_create(
     subject: str = Form(""),
     description: str = Form(""),
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("support", "write")),
 ):
     service = db.get(Service, service_id) if service_id else None
     if service is None:
@@ -135,7 +135,7 @@ async def support_detail(
     saved: str = "",
     checked: str = "",
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("support", "read")),
 ):
     ticket = db.get(SupportTicket, tid)
     if ticket is None:
@@ -149,7 +149,7 @@ async def support_detail(
 async def support_recheck(
     tid: int,
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("support", "write")),
 ):
     ticket = db.get(SupportTicket, tid)
     if ticket is None:
@@ -166,7 +166,7 @@ async def support_resolve(
     actions_taken: str = Form(""),
     status: str = Form("resolved"),
     db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
+    user: Employee = Depends(require_permission("support", "write")),
 ):
     ticket = db.get(SupportTicket, tid)
     if ticket is None:

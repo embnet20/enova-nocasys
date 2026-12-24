@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}تیکت‌ها — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>تیکت‌ها</h1>
+  {% if can_write %}<a class="btn" href="/tickets/new">تیکت جدید</a>{% endif %}
+</div>
+
+<form class="filters" method="get" action="/tickets">
+  <input type="text" name="q" value="{{ q }}" placeholder="جستجو در موضوع یا شرح تیکت…">
+  <select name="queue_id">
+    <option value="0">همهٔ صف‌ها</option>
+    {% for queue in queues %}
+    <option value="{{ queue.id }}" {% if queue_id == queue.id %}selected{% endif %}>{{ queue.name }}{% if not queue.active %} (غیرفعال){% endif %}</option>
+    {% endfor %}
+  </select>
+  <select name="status_id">
+    <option value="0">همهٔ وضعیت‌ها</option>
+    {% for st in statuses %}
+    <option value="{{ st.id }}" {% if status_id == st.id %}selected{% endif %}>{{ st.name }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">فیلتر</button>
+  {% if q or queue_id or status_id %}<a class="btn-ghost" href="/tickets">حذف فیلترها</a>{% endif %}
+</form>
+
+{% if tickets %}
+<table>
+  <thead>
+    <tr><th>#</th><th>موضوع</th><th>مشتری</th><th>صف</th><th>وضعیت</th><th>ثبت‌کننده</th><th>تاریخ ثبت</th><th>آخرین به‌روزرسانی</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for t in tickets %}
+    <tr>
+      <td>{{ t.id }}</td>
+      <td><a href="/tickets/{{ t.id }}">{{ t.subject or '—' }}</a></td>
+      <td>{{ t.customer.display_name if t.customer else '—' }}</td>
+      <td>{{ t.queue.name if t.queue else '—' }}</td>
+      <td>
+        {% if t.status %}
+        <span class="pill pill-{{ t.status.color }}">{{ t.status.name }}</span>
+        {% else %}—{% endif %}
+      </td>
+      <td>{{ t.creator.full_name or t.creator.username if t.creator else '—' }}</td>
+      <td>{{ t.created_at|jalali_datetime }}</td>
+      <td>{{ t.updated_at|jalali_datetime }}</td>
+      <td class="actions"><a href="/tickets/{{ t.id }}">مشاهده</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">تیکتی با این مشخصات پیدا نشد.</p>
+{% endif %}
+{% endblock %}

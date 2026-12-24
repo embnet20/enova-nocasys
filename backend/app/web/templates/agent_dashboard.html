@@ -16,18 +16,23 @@
 <section class="panel">
   <h2>جستجوی سریع</h2>
   <div class="grid-2">
+    {% if perms.get('customers') %}
     <form class="filters" method="get" action="/agent/customers">
       <input type="text" name="q" placeholder="نام مشتری، کد، موبایل…">
       <button type="submit">جستجوی مشتری</button>
     </form>
+    {% endif %}
+    {% if perms.get('services') %}
     <form class="filters" method="get" action="/agent/services">
       <input type="text" name="q" placeholder="کد سرویس، IP Station، شماره بایگانی…">
       <button type="submit">جستجوی سرویس</button>
     </form>
+    {% endif %}
   </div>
 </section>
 
 <div class="grid-2">
+  {% if perms.get('services') %}
   <section class="panel">
     <h2>آخرین سرویس‌ها</h2>
     {% if report.recent_services %}
@@ -45,7 +50,9 @@
     </table>
     {% else %}<p class="empty">هنوز سرویسی ثبت نشده است.</p>{% endif %}
   </section>
+  {% endif %}
 
+  {% if perms.get('customers') %}
   <section class="panel">
     <h2>آخرین مشتریان</h2>
     {% if report.recent_customers %}
@@ -63,5 +70,6 @@
     </table>
     {% else %}<p class="empty">هنوز مشتری‌ای ثبت نشده است.</p>{% endif %}
   </section>
+  {% endif %}
 </div>
 {% endblock %}

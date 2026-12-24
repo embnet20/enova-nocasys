@@ -23,6 +23,10 @@
 <body>
   {% set path = request.url.path if request else '' %}
   {% set is_admin = current_user and current_user.role == 'admin' %}
+  {% set cust_base = '/admin/customers' if perms.get('customers') == 'write' else '/agent/customers' %}
+  {% set svc_base = '/admin/services' if perms.get('services') == 'write' else '/agent/services' %}
+  {% set pop_base = '/admin/pop-sites' if perms.get('pop_sites') == 'write' else '/agent/pop-sites' %}
+  {% set home_base = '/admin' if is_admin else '/agent' %}
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
@@ -31,28 +35,45 @@
         <span class="tag">{% if is_admin %}پنل مدیریت{% elif current_user %}پنل پشتیبانی{% else %}دستیار پشتیبانی{% endif %}</span>
       </div>
       <nav>
-        {% if is_admin %}
-        <a href="/admin" class="{{ 'active' if path == '/admin' else '' }}">داشبورد</a>
-        <a href="/admin/customers" class="{{ 'active' if path.startswith('/admin/customers') else '' }}">مشتریان</a>
-        <a href="/admin/services" class="{{ 'active' if path.startswith('/admin/services') else '' }}">سرویس‌ها</a>
+        {% if current_user %}
+        {% if perms.get('dashboard') %}
+        <a href="{{ home_base }}" class="{{ 'active' if path == home_base else '' }}">داشبورد</a>
+        {% endif %}
+        {% if perms.get('customers') %}
+        <a href="{{ cust_base }}" class="{{ 'active' if '/customers' in path else '' }}">مشتریان</a>
+        {% endif %}
+        {% if perms.get('services') %}
+        <a href="{{ svc_base }}" class="{{ 'active' if '/services' in path else '' }}">سرویس‌ها</a>
+        {% endif %}
+        {% if perms.get('tickets') %}
+        <a href="/tickets" class="{{ 'active' if path.startswith('/tickets') else '' }}">تیکت‌ها</a>
+        {% endif %}
+        {% if perms.get('support') %}
         <a href="/support" class="{{ 'active' if path.startswith('/support') else '' }}">پشتیبانی</a>
-        <a href="/admin/pop-sites" class="{{ 'active' if path.startswith('/admin/pop-sites') else '' }}">پاپ سایت‌ها</a>
+        {% endif %}
+        {% if perms.get('pop_sites') %}
+        <a href="{{ pop_base }}" class="{{ 'active' if '/pop-sites' in path else '' }}">پاپ سایت‌ها</a>
+        {% endif %}
+        {% if perms.get('reports') %}
         <a href="/admin/reports" class="{{ 'active' if path.startswith('/admin/reports') else '' }}">گزارش‌ها</a>
-        <a href="/admin/chat" class="{{ 'active' if path.startswith('/admin/chat') else '' }}">گفتگو با دستیار</a>
+        {% endif %}
+        {% if perms.get('chat') %}
+        {% set chat_base = '/admin/chat' if is_admin else '/agent/chat' %}
+        <a href="{{ chat_base }}" class="{{ 'active' if '/chat' in path else '' }}">گفتگو با دستیار</a>
+        {% endif %}
+        {% if perms.get('integrations') %}
         <a href="/admin/integrations" class="{{ 'active' if path.startswith('/admin/integrations') else '' }}">اتصالات</a>
+        {% endif %}
+        {% if is_admin %}
         <a href="/admin/employees" class="{{ 'active' if path.startswith('/admin/employees') else '' }}">کارمندان</a>
-        {% elif current_user %}
-        <a href="/agent" class="{{ 'active' if path == '/agent' else '' }}">داشبورد</a>
-        <a href="/agent/customers" class="{{ 'active' if path.startswith('/agent/customers') else '' }}">مشتریان</a>
-        <a href="/agent/services" class="{{ 'active' if path.startswith('/agent/services') else '' }}">سرویس‌ها</a>
-        <a href="/support" class="{{ 'active' if path.startswith('/support') else '' }}">پشتیبانی</a>
-        <a href="/agent/pop-sites" class="{{ 'active' if path.startswith('/agent/pop-sites') else '' }}">پاپ سایت‌ها</a>
-        <a href="/agent/chat" class="{{ 'active' if path.startswith('/agent/chat') else '' }}">گفتگو با دستیار</a>
+        <a href="/admin/groups" class="{{ 'active' if path.startswith('/admin/groups') else '' }}">گروه‌ها</a>
+        <a href="/admin/ticket-settings" class="{{ 'active' if path.startswith('/admin/ticket-settings') else '' }}">تنظیمات تیکت</a>
+        {% endif %}
         {% endif %}
       </nav>
       <div class="topbar-actions">
         {% if current_user %}
-        <span class="who">{{ current_user.full_name or current_user.username }} · {{ ROLE_LABELS.get(current_user.role, current_user.role) }}</span>
+        <span class="who">{{ current_user.full_name or current_user.username }} · {{ user_label }}</span>
         <a href="/logout" class="logout">خروج</a>
         {% endif %}
         <button type="button" class="theme-toggle" id="theme-toggle" title="تغییر حالت روشن و تاریک">

@@ -1,4 +1,4 @@
-"""حساب کارمندان و احراز هویت پنل‌ها."""
+"""حساب کارمندان، گروه‌های کاربری و احراز هویت پنل‌ها."""
 from __future__ import annotations
 
 import datetime as dt
@@ -7,10 +7,10 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..models import Employee
+from ..models import Employee, UserGroup
 from .security import hash_password, verify_password
 
-ROLE_LABELS = {"admin": "مدیر سامانه", "agent": "کارمند پشتیبانی"}
+ROLE_LABELS = {"admin": "مدیر سامانه", "agent": "کارمند"}
 
 
 def utcnow() -> dt.datetime:
@@ -49,6 +49,15 @@ def authenticate(db: Session, username: str, password: str) -> Employee | None:
     return employee
 
 
+def _clean_group(db: Session, group_id: int | None) -> int | None:
+    if not group_id:
+        return None
+    group = db.get(UserGroup, int(group_id))
+    if group is None:
+        raise ValueError("گروه کاربری انتخاب‌شده معتبر نیست")
+    return group.id
+
+
 def create_employee(
     db: Session,
     username: str,
@@ -56,6 +65,7 @@ def create_employee(
     full_name: str = "",
     role: str = "agent",
     phone: str = "",
+    group_id: int | None = None,
 ) -> Employee:
     username = (username or "").strip()
     if not username:
@@ -71,6 +81,7 @@ def create_employee(
         full_name=(full_name or "").strip(),
         role=role,
         phone=(phone or "").strip(),
+        group_id=_clean_group(db, group_id),
         password_hash=hash_password(password),
         active=True,
     )
@@ -88,6 +99,7 @@ def update_employee(
     phone: str,
     active: bool,
     password: str = "",
+    group_id: int | None = None,
 ) -> Employee:
     if role not in ROLE_LABELS:
         raise ValueError("نقش نامعتبر است")
@@ -108,6 +120,7 @@ def update_employee(
     employee.full_name = (full_name or "").strip()
     employee.role = role
     employee.phone = (phone or "").strip()
+    employee.group_id = _clean_group(db, group_id)
     employee.active = active
     if password:
         employee.password_hash = hash_password(password)
@@ -118,13 +131,23 @@ def update_employee(
 
 def employee_rows(db: Session) -> list[dict]:
     employees = db.query(Employee).order_by(Employee.created_at).all()
-    return [
-        {
-            "employee": employee,
-            "role_label": ROLE_LABELS.get(employee.role, employee.role),
-        }
-        for employee in employees
-    ]
+    rows = []
+    for employee in employees:
+        group = employee.group
+        if employee.role == "admin":
+            group_label = "دسترسی کامل"
+        elif group is not None:
+            group_label = group.name
+        else:
+            group_label = "پیش‌فرض (کارمند پشتیبانی)"
+        rows.append(
+            {
+                "employee": employee,
+                "role_label": ROLE_LABELS.get(employee.role, employee.role),
+                "group_label": group_label,
+            }
+        )
+    return rows
 
 
 def employee_count(db: Session) -> int:

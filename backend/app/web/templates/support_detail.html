@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ ticket.subject }} — پشتیبانی{% endblock %}
 {% block content %}
-{% set base = '/admin' if current_user and current_user.role == 'admin' else '/agent' %}
+{% set svc_base = '/admin/services' if perms.get('services') == 'write' else '/agent/services' %}
+{% set cust_base = '/admin/customers' if perms.get('customers') == 'write' else '/agent/customers' %}
 {% if checked %}<p class="ok box">وضعیت مانیتورینگ بررسی و تحلیل آن در تاریخچهٔ پشتیبانی ذخیره شد.</p>{% endif %}
 {% if saved %}<p class="ok box">نتیجه و اقدامات انجام‌شده ثبت شد و برای پشتیبانی‌های بعدی نگه داشته می‌شود.</p>{% endif %}
 {% if error %}<p class="error box">{{ error }}</p>{% endif %}
@@ -9,17 +10,19 @@
 <div class="page-head">
   <h1>{{ ticket.subject }}</h1>
   <span class="badge {{ 'badge-on' if ticket.status == 'resolved' else 'badge-off' }}">{{ ticket.status_label }}</span>
+  {% if perms.get('support') == 'write' %}
   <form method="post" action="/support/{{ ticket.id }}/check" style="display:inline">
     <button type="submit">بررسی مجدد مانیتورینگ</button>
   </form>
+  {% endif %}
   <a class="btn-ghost" href="/support">بازگشت به فهرست</a>
 </div>
 
 <section class="panel">
   <h2>سرویس و مشتری</h2>
   <div class="detail-grid">
-    <div><span>سرویس</span><strong>{% if service %}<a href="{{ base }}/services/{{ service.id }}">{{ service.code }}</a>{% else %}—{% endif %}</strong></div>
-    <div><span>مشتری</span><strong>{% if ticket.customer %}<a href="{{ base }}/customers/{{ ticket.customer_id }}">{{ ticket.customer.display_name }}</a>{% else %}—{% endif %}</strong></div>
+    <div><span>سرویس</span><strong>{% if service %}{% if perms.get('services') %}<a href="{{ svc_base }}/{{ service.id }}">{{ service.code }}</a>{% else %}{{ service.code }}{% endif %}{% else %}—{% endif %}</strong></div>
+    <div><span>مشتری</span><strong>{% if ticket.customer %}{% if perms.get('customers') %}<a href="{{ cust_base }}/{{ ticket.customer_id }}">{{ ticket.customer.display_name }}</a>{% else %}{{ ticket.customer.display_name }}{% endif %}{% else %}—{% endif %}</strong></div>
     <div><span>پاپ سایت</span><strong>{{ service.pop_site.name if service and service.pop_site else '—' }}</strong></div>
     <div><span>IP رادیو مشتری (Station)</span><strong>{{ service.station_ip if service and service.station_ip else '—' }}</strong></div>
     <div><span>IP رادیو AP</span><strong>{{ service.ap_ip if service and service.ap_ip else '—' }}</strong></div>
@@ -88,7 +91,8 @@
 {% endif %}
 
 <section class="panel">
-  <h2>ثبت نتیجه و اقدامات انجام‌شده</h2>
+  <h2>نتیجه و اقدامات انجام‌شده</h2>
+  {% if perms.get('support') == 'write' %}
   <form method="post" action="/support/{{ ticket.id }}/resolve" class="form">
     <div class="form-grid">
       <label class="field wide">نتیجه
@@ -109,6 +113,13 @@
       <button type="submit">ثبت نتیجه</button>
     </div>
   </form>
+  {% else %}
+  <div class="detail-grid">
+    <div class="wide"><span>نتیجه</span><strong>{{ ticket.result or '—' }}</strong></div>
+    <div class="wide"><span>اقدامات انجام‌شده</span><strong>{{ ticket.actions_taken or '—' }}</strong></div>
+  </div>
+  <p class="muted">دسترسی شما فقط خواندن است.</p>
+  {% endif %}
 </section>
 
 <section class="panel">
