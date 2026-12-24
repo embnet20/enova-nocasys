@@ -47,7 +47,7 @@
         <input type="number" name="bandwidth_mbps" min="0" value="{{ values.get('bandwidth_mbps', '') }}">
       </label>
       <label class="field">شروع سرویس
-        <input type="text" name="start_date" value="{{ values.get('start_date', '') }}" placeholder="مثلاً 1403/01/15">
+        <input type="text" name="start_date" value="{{ values.get('start_date', '') }}" placeholder="مثلاً 1403/01/15" data-jalali autocomplete="off">
       </label>
       <label class="field">ریسلر
         <input type="text" name="reseller" value="{{ values.get('reseller', '') }}">

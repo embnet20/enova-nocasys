@@ -42,7 +42,7 @@
     {% endif %}
     <div><span>کد پستی</span><strong>{{ customer.postal_code or '—' }}</strong></div>
     <div class="wide"><span>آدرس</span><strong>{{ customer.address or '—' }}</strong></div>
-    <div><span>تاریخ ایجاد</span><strong>{{ customer.created_at.strftime('%Y-%m-%d %H:%M') if customer.created_at else '—' }}</strong></div>
+    <div><span>تاریخ ایجاد</span><strong>{{ customer.created_at|jalali_datetime }}</strong></div>
   </div>
 </section>
 

@@ -47,7 +47,7 @@
         <td>{{ e.full_name or '—' }}</td>
         <td>{{ row.role_label }}</td>
         <td>{{ e.phone or '—' }}</td>
-        <td>{{ e.last_login_at.strftime('%Y-%m-%d %H:%M') if e.last_login_at else '—' }}</td>
+        <td>{{ e.last_login_at|jalali_datetime }}</td>
         <td>{{ 'فعال' if e.active else 'غیرفعال' }}</td>
         <td>
           <details>

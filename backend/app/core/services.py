@@ -7,6 +7,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ..models import Customer, PopSite, Service, ServiceIP
+from .jalali import normalize_date_input
 
 SERVICE_FIELDS = [
     "code",
@@ -114,7 +115,7 @@ def _apply(db: Session, service: Service, values: dict[str, str]) -> None:
     service.medium = clean(values.get("medium"))
     service.service_type = clean(values.get("service_type"))
     service.bandwidth_mbps = max(0, to_int(values.get("bandwidth_mbps")))
-    service.start_date = clean(values.get("start_date"))
+    service.start_date = normalize_date_input(values.get("start_date"))
     service.reseller = clean(values.get("reseller"))
     service.station_ip = _ensure_station_ip(
         db, values.get("station_ip", ""), exclude_id=service.id

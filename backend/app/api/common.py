@@ -8,7 +8,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..core import customers, services
+from ..core import customers, jalali, services
 from ..core.auth import ROLE_LABELS
 from ..database import get_db
 from ..models import Employee
@@ -21,6 +21,10 @@ templates.env.globals["ROLE_LABELS"] = ROLE_LABELS
 templates.env.globals["CUSTOMER_TYPE_LABELS"] = customers.TYPE_LABELS
 templates.env.globals["CUSTOMER_STATUS_LABELS"] = customers.STATUS_LABELS
 templates.env.globals["GENDER_LABELS"] = customers.GENDER_LABELS
+templates.env.filters["jalali"] = jalali.format_jalali
+templates.env.filters["jalali_datetime"] = lambda value: jalali.format_jalali(
+    value, with_time=True
+)
 
 
 def _inject_user(request: Request) -> dict:

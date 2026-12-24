@@ -25,7 +25,7 @@
     <div><span>شروع سرویس</span><strong>{{ service.start_date or '—' }}</strong></div>
     <div><span>ریسلر</span><strong>{{ service.reseller or '—' }}</strong></div>
     <div><span>شماره فرم</span><strong>{{ service.form_no or '—' }}</strong></div>
-    <div><span>تاریخ ایجاد</span><strong>{{ service.created_at.strftime('%Y-%m-%d %H:%M') if service.created_at else '—' }}</strong></div>
+    <div><span>تاریخ ایجاد</span><strong>{{ service.created_at|jalali_datetime }}</strong></div>
     <div class="wide"><span>آدرس</span><strong>{{ service.address or '—' }}</strong></div>
   </div>
 </section>

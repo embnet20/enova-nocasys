@@ -5,6 +5,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ..models import Customer
+from .jalali import normalize_date_input
 
 TYPE_LEGAL = "legal"
 TYPE_INDIVIDUAL = "individual"
@@ -91,7 +92,7 @@ def _apply(customer: Customer, values: dict[str, str]) -> None:
         customer.phone = clean(values.get("phone"))
         customer.economic_code = clean(values.get("economic_code"))
         customer.registration_no = clean(values.get("registration_no"))
-        customer.registration_date = clean(values.get("registration_date"))
+        customer.registration_date = normalize_date_input(values.get("registration_date"))
         # پاک‌سازی فیلدهای مخصوص نوع حقیقی
         for field in (
             "first_name", "middle_name", "last_name", "full_name",

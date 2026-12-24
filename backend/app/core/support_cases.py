@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..integrations.ai import AIError, ai
 from ..integrations.prtg import PRTGError, prtg
+from .jalali import format_jalali
 from ..models import (
     TICKET_STATUS_LABELS,
     Employee,
@@ -242,7 +243,7 @@ def previous_tickets(
 def _history_payload(rows: list[SupportTicket]) -> list[dict]:
     return [
         {
-            "created_at": row.created_at.isoformat(timespec="minutes")
+            "created_at": format_jalali(row.created_at, with_time=True)
             if row.created_at
             else "",
             "subject": row.subject,
@@ -257,7 +258,9 @@ def _history_payload(rows: list[SupportTicket]) -> list[dict]:
 
 def _ai_snapshot(snapshot: dict) -> dict:
     return {
-        "fetched_at": snapshot.get("fetched_at", ""),
+        "fetched_at": format_jalali(snapshot.get("fetched_at", ""), with_time=True)
+        if snapshot.get("fetched_at")
+        else "",
         "totals": snapshot.get("totals", {}),
         "errors": snapshot.get("errors", []),
         "targets": [

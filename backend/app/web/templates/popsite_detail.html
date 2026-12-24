@@ -17,7 +17,7 @@
     <div><span>شخص مسئول</span><strong>{{ popsite.responsible or '—' }}</strong></div>
     <div><span>شماره همراه</span><strong>{{ popsite.mobile or '—' }}</strong></div>
     <div><span>نوع لینک</span><strong>{{ popsite.link_type or '—' }}</strong></div>
-    <div><span>تاریخ ثبت</span><strong>{{ popsite.created_at.strftime('%Y-%m-%d %H:%M') if popsite.created_at else '—' }}</strong></div>
+    <div><span>تاریخ ثبت</span><strong>{{ popsite.created_at|jalali_datetime }}</strong></div>
     <div class="wide"><span>آدرس</span><strong>{{ popsite.address or '—' }}</strong></div>
   </div>
 </section>

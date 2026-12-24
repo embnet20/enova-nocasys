@@ -4,18 +4,51 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ورود — {{ SITE_NAME }}</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("theme");
+        if (t !== "light" && t !== "dark") {
+          t = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body class="login-page">
+<button type="button" class="theme-toggle" id="theme-toggle" title="تغییر حالت روشن و تاریک">
+  <span class="icon-dark">☀</span><span class="label-dark">روشن</span>
+  <span class="icon-light">☾</span><span class="label-light">تاریک</span>
+</button>
 <main class="login">
+  <div class="brand">
+    <span class="logo">◈</span>
+    <span class="name">{{ SITE_NAME }}</span>
+  </div>
   <h1>ورود به دستیار پشتیبانی</h1>
   <p class="hint">با حساب کارمندی وارد شوید؛ مدیر سامانه به پنل مدیریت و کارشناسان به پنل پشتیبانی هدایت می‌شوند.</p>
-  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  {% if error %}<p class="error box">{{ error }}</p>{% endif %}
   <form method="post" action="/login">
     <input type="text" name="username" value="{{ username or '' }}" placeholder="نام کاربری" autocomplete="username" required>
     <input type="password" name="password" placeholder="رمز عبور" autocomplete="current-password" required>
     <button type="submit">ورود</button>
   </form>
 </main>
+<script>
+  (function () {
+    var btn = document.getElementById("theme-toggle");
+    if (!btn) { return; }
+    btn.addEventListener("click", function () {
+      var current = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+      var next = current === "light" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("theme", next); } catch (e) {}
+    });
+  })();
+</script>
 </body>
 </html>
