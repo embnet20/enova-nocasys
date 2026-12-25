@@ -29,9 +29,10 @@ TICKET_STATUS_LABELS = {
     "resolved": "رفع شده",
 }
 
+# برچسب‌های قدیمی نقش‌ها؛ نقش‌های جدید در جدول ip_roles ذخیره و از تنظیمات مدیریت می‌شوند.
 IP_ROLE_LABELS = {
     "ap": "آنتن AP",
-    "station": "ایستگاه ST",
+    "station": "آنتن ST",
     "router": "روتر مشتری",
     "switch": "سوئیچ",
     "server": "سرور",
@@ -209,6 +210,19 @@ class ServiceIP(Base):
     )
 
 
+class IPRole(Base):
+    """نقش IP (مثلاً روتر 2، آنتن AP)؛ گزینه‌های آن از تنظیمات مدیریت IP قابل تغییر است."""
+
+    __tablename__ = "ip_roles"
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(40), nullable=False, unique=True, index=True)
+    label = Column(String(120), nullable=False, unique=True)
+    sort_order = Column(Integer, default=0)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class IPGroup(Base):
     """گروه رنج‌های IP (مثل phpIPAM)؛ رنج‌ها داخل گروه دسته‌بندی می‌شوند."""
 
@@ -259,6 +273,49 @@ class IPRange(Base):
         cascade="all, delete-orphan",
         order_by="IPAssignment.id",
     )
+    subnets = relationship(
+        "IPSubnet",
+        back_populates="range",
+        cascade="all, delete-orphan",
+        order_by="IPSubnet.id",
+    )
+
+
+class IPSubnet(Base):
+    """سابنت اختصاص‌یافته از یک رنج (مثلاً /29 از /24) به مشتری و سرویس."""
+
+    __tablename__ = "ip_subnets"
+
+    id = Column(Integer, primary_key=True)
+    range_id = Column(
+        Integer,
+        ForeignKey("ip_ranges.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    cidr = Column(String(64), nullable=False, unique=True, index=True)
+    network = Column(String(64), default="")
+    broadcast = Column(String(64), default="")
+    prefix = Column(Integer, default=29)
+    customer_id = Column(
+        Integer, ForeignKey("customers.id"), nullable=False, index=True
+    )
+    service_id = Column(
+        Integer, ForeignKey("services.id"), nullable=False, index=True
+    )
+    note = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    range = relationship("IPRange", back_populates="subnets")
+    customer = relationship("Customer")
+    service = relationship("Service")
+    assignments = relationship(
+        "IPAssignment",
+        back_populates="subnet",
+        order_by="IPAssignment.id",
+        passive_deletes=True,
+    )
 
 
 class IPAssignment(Base):
@@ -274,7 +331,10 @@ class IPAssignment(Base):
         index=True,
     )
     ip = Column(String(64), nullable=False, unique=True, index=True)
-    role = Column(String(30), default="other")
+    role = Column(String(30), default="other")  # کد نقش از ip_roles یا نقش‌های قدیمی؛ خالی = بدون نقش
+    subnet_id = Column(
+        Integer, ForeignKey("ip_subnets.id", ondelete="CASCADE"), nullable=True, index=True
+    )  # سابنت اختصاص‌یافته (اختیاری)
     customer_id = Column(
         Integer, ForeignKey("customers.id"), nullable=False, index=True
     )
@@ -286,6 +346,7 @@ class IPAssignment(Base):
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     range = relationship("IPRange", back_populates="assignments")
+    subnet = relationship("IPSubnet", back_populates="assignments")
     customer = relationship("Customer")
     service = relationship("Service")
 

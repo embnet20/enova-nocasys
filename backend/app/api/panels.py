@@ -210,6 +210,7 @@ async def admin_customer_detail(
             )
             if can_view_ips
             else [],
+            "role_labels": ip_manager.role_label_map(db),
             "can_view_ips": can_view_ips,
             "saved": saved,
             "can_edit": True,
@@ -534,6 +535,9 @@ async def admin_service_detail(
     service_ip_ranges = (
         ip_manager.service_ranges(db, service.id) if can_view_ips else []
     )
+    service_ip_subnets = (
+        ip_manager.service_subnets(db, service.id) if can_view_ips else []
+    )
     return templates.TemplateResponse(
         "service_detail.html",
         {
@@ -543,6 +547,8 @@ async def admin_service_detail(
             "can_view_support": can_view_support,
             "service_ip_assignments": service_ip_assignments,
             "service_ip_ranges": service_ip_ranges,
+            "service_ip_subnets": service_ip_subnets,
+            "role_labels": ip_manager.role_label_map(db),
             "can_view_ips": can_view_ips,
             "saved": saved,
             "can_edit": True,
@@ -836,6 +842,7 @@ async def agent_customer_detail(
             )
             if can_view_ips
             else [],
+            "role_labels": ip_manager.role_label_map(db),
             "can_view_ips": can_view_ips,
             "saved": saved,
             "can_edit": permissions.has_permission(user, "customers", "write"),
@@ -893,6 +900,9 @@ async def agent_service_detail(
     service_ip_ranges = (
         ip_manager.service_ranges(db, service.id) if can_view_ips else []
     )
+    service_ip_subnets = (
+        ip_manager.service_subnets(db, service.id) if can_view_ips else []
+    )
     return templates.TemplateResponse(
         "service_detail.html",
         {
@@ -902,6 +912,8 @@ async def agent_service_detail(
             "can_view_support": can_view_support,
             "service_ip_assignments": service_ip_assignments,
             "service_ip_ranges": service_ip_ranges,
+            "service_ip_subnets": service_ip_subnets,
+            "role_labels": ip_manager.role_label_map(db),
             "can_view_ips": can_view_ips,
             "saved": saved,
             "can_edit": permissions.has_permission(user, "services", "write"),

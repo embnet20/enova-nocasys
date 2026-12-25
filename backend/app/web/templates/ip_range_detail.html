@@ -5,6 +5,7 @@
 {% set svc_base = '/admin/services' if perms.get('services') == 'write' else '/agent/services' %}
 <div class="page-head">
   <h1>رنج {{ range_row.cidr }}</h1>
+  {% if can_write %}<a class="btn-ghost" href="/ip-manager/settings">تنظیمات نقش‌های IP</a>{% endif %}
   <a class="btn-ghost" href="/ip-manager">بازگشت به فهرست</a>
 </div>
 
@@ -22,7 +23,9 @@
     <div><span>کل آدرس‌ها</span><strong>{{ stats.total_addresses }}</strong></div>
     <div><span>IP قابل استفاده</span><strong>{{ stats.usable }}</strong></div>
     <div><span>اختصاص‌یافته</span><strong>{{ stats.assigned }}</strong></div>
-    <div><span>آزاد</span><strong>{{ stats.free }}</strong></div>
+    <div><span>رزرو سابنت‌ها (شبکه/برادکست)</span><strong>{{ stats.reserved }}</strong></div>
+    <div><span>IPهای خالی</span><strong>{{ stats.free }}</strong></div>
+    <div><span>سابنت‌های اختصاص‌یافته</span><strong>{{ stats.subnets }}</strong></div>
     <div><span>گروه IP</span><strong>{% if range_row.group %}<a href="/ip-manager?group={{ range_row.group_id }}">{{ range_row.group.name }}</a>{% else %}—{% endif %}</strong></div>
     <div><span>مالک رنج (مشتری)</span><strong>{% if range_row.customer %}<a href="{{ cust_base }}/{{ range_row.customer_id }}">{{ range_row.customer.code }} — {{ range_row.customer.display_name }}</a>{% else %}—{% endif %}</strong></div>
     <div><span>سرویس اختصاص‌یافته</span><strong>{% if range_row.service %}<a href="{{ svc_base }}/{{ range_row.service_id }}"><code>{{ range_row.service.code }}</code></a>{% else %}—{% endif %}</strong></div>
@@ -51,7 +54,7 @@
             {% endfor %}
           </select>
         </label>
-        <label class="field">اختصاص این سابنت به سرویس مشتری (اختیاری)
+        <label class="field">اختصاص این رنج به سرویس مشتری (اختیاری)
           <select name="service_id" id="owner-service" data-services-map="customer-services" data-customer-select="owner-customer">
             <option value="">— بدون سرویس —</option>
             {% if range_row.service %}
@@ -66,7 +69,7 @@
       <div class="form-actions"><button type="submit">ذخیره</button></div>
     </form>
     <form method="post" action="/ip-manager/ranges/{{ range_row.id }}/delete" onsubmit="return confirm('این رنج حذف شود؟');">
-      <p class="muted">حذف رنج فقط وقتی ممکن است که هیچ IPی از آن اختصاص داده نشده باشد.</p>
+      <p class="muted">حذف رنج فقط وقتی ممکن است که هیچ IPی اختصاص داده نشده و هیچ سابنتی از آن تخصیص نیافته باشد.</p>
       <button type="submit" class="btn-danger">حذف رنج</button>
     </form>
   </details>
@@ -74,8 +77,106 @@
 </section>
 
 {% if can_write %}
+<section class="panel" id="subnets">
+  <div class="panel-head">
+    <h2>اختصاص سابنت (مثلاً /29) به مشتری و سرویس</h2>
+    <span class="muted">IPهای خالی این رنج: <strong>{{ stats.free }}</strong></span>
+  </div>
+  <form class="filters" method="get" action="/ip-manager/ranges/{{ range_row.id }}#subnets">
+    <label class="muted">اندازهٔ سابنت:
+      <select name="prefix">
+        {% for p in range(30, range_row.prefix, -1) %}
+        <option value="{{ p }}" {% if p == subnet_prefix %}selected{% endif %}>/{{ p }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">نمایش سابنت‌های آزاد</button>
+  </form>
+
+  {% if subnet_candidates %}
+  <p class="muted">
+    {{ subnet_candidates|length }} سابنت آزاد /{{ subnet_prefix }} پیدا شد. یک سابنت را انتخاب کنید، مشتری و سرویس را مشخص کنید و برای هر IP سابنت (به‌جز اولین و آخرین که شبکه و برادکست هستند) نقش آن را تعیین کنید.
+  </p>
+  <form method="post" action="/ip-manager/ranges/{{ range_row.id }}/subnets" class="form">
+    <div class="form-grid">
+      <label class="field">سابنت آزاد
+        <select name="subnet_cidr" id="subnet-cidr" required>
+          {% for c in subnet_candidates %}
+          <option value="{{ c.cidr }}">{{ c.cidr }} — {{ c.ip_count }} IP قابل استفاده</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">مشتری (جستجو و انتخاب)
+        <input type="text" placeholder="جستجوی نام یا کد مشتری…" data-customer-search="subnet-customer">
+        <select name="customer_id" id="subnet-customer" required>
+          <option value="">— انتخاب مشتری —</option>
+          {% for c in customers %}
+          <option value="{{ c.id }}">{{ c.code }} — {{ c.display_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">سرویس مشتری
+        <select name="service_id" id="subnet-service" data-services-map="customer-services" data-customer-select="subnet-customer" required>
+          <option value="">— ابتدا مشتری را انتخاب کنید —</option>
+        </select>
+      </label>
+      <label class="field">توضیح سابنت (اختیاری)
+        <input type="text" name="note" placeholder="مثلاً سابنت سرویس فیبر">
+      </label>
+    </div>
+    <div class="field wide" style="margin-top: 12px;">
+      <span>نقش هر IP سابنت (کجا ست شده)</span>
+      <div id="subnet-ip-roles" class="check-grid"></div>
+      <noscript><p class="error">برای نمایش IPهای سابنت، جاوااسکریپت باید فعال باشد.</p></noscript>
+    </div>
+    <div class="form-actions"><button type="submit">اختصاص سابنت به این سرویس</button></div>
+  </form>
+  <script type="application/json" id="subnet-ips-map">{{ subnet_ips_map|tojson }}</script>
+  <script type="application/json" id="ip-role-options">{{ roles|tojson }}</script>
+  {% else %}
+  <p class="empty">سابنت آزادی با پیشوند /{{ subnet_prefix }} در این رنج وجود ندارد.</p>
+  {% endif %}
+</section>
+
 <section class="panel">
-  <h2>اختصاص IP به مشتری و سرویس</h2>
+  <div class="panel-head">
+    <h2>سابنت‌های اختصاص‌یافته این رنج ({{ subnets|length }})</h2>
+  </div>
+  {% if subnets %}
+  <table>
+    <thead>
+      <tr><th>سابنت</th><th>شبکه</th><th>برادکست</th><th>مشتری</th><th>سرویس</th><th>IPها و نقش‌ها</th><th>توضیح</th><th></th></tr>
+    </thead>
+    <tbody>
+    {% for s in subnets %}
+      <tr>
+        <td><code>{{ s.cidr }}</code></td>
+        <td>{{ s.network }}</td>
+        <td>{{ s.broadcast }}</td>
+        <td>{% if s.customer %}{% if perms.get('customers') %}<a href="{{ cust_base }}/{{ s.customer_id }}">{{ s.customer.code }} — {{ s.customer.display_name }}</a>{% else %}{{ s.customer.code }} — {{ s.customer.display_name }}{% endif %}{% else %}—{% endif %}</td>
+        <td>{% if s.service %}{% if perms.get('services') %}<a href="{{ svc_base }}/{{ s.service_id }}"><code>{{ s.service.code }}</code></a>{% else %}<code>{{ s.service.code }}</code>{% endif %}{% else %}—{% endif %}</td>
+        <td>
+          {% for a in s.assignments %}
+          <span class="chip"><code>{{ a.ip }}</code> · {{ role_labels.get(a.role, a.role) if a.role else '—' }}</span>
+          {% endfor %}
+        </td>
+        <td>{{ s.note or '—' }}</td>
+        <td class="actions">
+          <form method="post" action="/ip-manager/subnets/{{ s.id }}/delete" onsubmit="return confirm('این سابنت آزاد شود؟ همهٔ IPهای آن هم آزاد می‌شوند.');" style="display:inline">
+            <button type="submit" class="btn-danger">آزادسازی سابنت</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">هنوز سابنتی از این رنج اختصاص داده نشده است.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>اختصاص IP تکی به مشتری و سرویس</h2>
   <form id="assign-form" method="post" action="/ip-manager/ranges/{{ range_row.id }}/assign" class="form">
     <div class="form-grid">
       <label class="field">مشتری (جستجو و انتخاب)
@@ -94,8 +195,8 @@
       </label>
       <label class="field">نقش IP
         <select name="role" required>
-          {% for code, label in roles.items() %}
-          <option value="{{ code }}">{{ label }}</option>
+          {% for r in roles %}
+          <option value="{{ r.code }}">{{ r.label }}</option>
           {% endfor %}
         </select>
       </label>
@@ -103,13 +204,12 @@
         <input type="text" name="note" placeholder="مثلاً پورت سوئیچ ۴">
       </label>
     </div>
-    <p class="muted">IPهای آزاد را از ستون «انتخاب» جدول زیر تیک بزنید و سپس این فرم را ثبت کنید. هر IP یک نقش دارد (AP، ST، روتر مشتری و …) و نقش آن را می‌توانید بعداً هم ویرایش کنید.</p>
+    <p class="muted">IPهای آزاد را از ستون «انتخاب» جدول زیر تیک بزنید و سپس این فرم را ثبت کنید. نقش هر IP را می‌توانید بعداً هم ویرایش کنید.</p>
     <div class="form-actions">
       <button type="submit">اختصاص IPهای انتخاب‌شده</button>
       <span class="muted" id="selected-count">۰ IP انتخاب شده</span>
     </div>
   </form>
-  <script type="application/json" id="customer-services">{{ customer_services|tojson }}</script>
 </section>
 {% endif %}
 
@@ -119,7 +219,7 @@
     <option value="free" {% if status_filter == 'free' %}selected{% endif %}>آزاد (Free)</option>
     <option value="assigned" {% if status_filter == 'assigned' %}selected{% endif %}>اختصاص‌یافته</option>
   </select>
-  <input type="text" name="q" value="{{ q }}" placeholder="جستجو در IP، نقش، مشتری، سرویس…">
+  <input type="text" name="q" value="{{ q }}" placeholder="جستجو در IP، نقش، مشتری، سرویس، سابنت…">
   <button type="submit">فیلتر</button>
   {% if q or status_filter != 'all' %}<a class="btn-ghost" href="/ip-manager/ranges/{{ range_row.id }}">حذف فیلترها</a>{% endif %}
 </form>
@@ -136,29 +236,55 @@
     <thead>
       <tr>
         {% if can_write %}<th>انتخاب</th>{% endif %}
-        <th>IP</th><th>وضعیت</th><th>نقش</th><th>مشتری</th><th>سرویس</th><th>توضیح</th>{% if can_write %}<th>عملیات</th>{% endif %}
+        <th>IP</th><th>وضعیت</th><th>نقش</th><th>سابنت</th><th>مشتری</th><th>سرویس</th><th>توضیح</th>{% if can_write %}<th>عملیات</th>{% endif %}
       </tr>
     </thead>
     <tbody>
     {% for row in listing.rows %}
     {% set a = row.assignment %}
+    {% set rs = row.reserved_subnet %}
       <tr>
         {% if can_write %}
-        <td>{% if a is none %}<input type="checkbox" name="ips" value="{{ row.ip }}" form="assign-form">{% else %}—{% endif %}</td>
+        <td>{% if a is none and not rs %}<input type="checkbox" name="ips" value="{{ row.ip }}" form="assign-form">{% else %}—{% endif %}</td>
         {% endif %}
         <td><code>{{ row.ip }}</code></td>
-        <td>{% if a is none %}<span class="badge badge-on">آزاد</span>{% else %}<span class="badge badge-legal">اختصاص‌یافته</span>{% endif %}</td>
-        <td>{% if a %}<span class="chip">{{ a.role_label }}</span>{% else %}—{% endif %}</td>
-        <td>{% if a and a.customer %}{% if perms.get('customers') %}<a href="{{ cust_base }}/{{ a.customer_id }}">{{ a.customer.display_name }}</a>{% else %}{{ a.customer.display_name }}{% endif %}{% else %}—{% endif %}</td>
-        <td>{% if a and a.service %}{% if perms.get('services') %}<a href="{{ svc_base }}/{{ a.service_id }}"><code>{{ a.service.code }}</code></a>{% else %}<code>{{ a.service.code }}</code>{% endif %}{% else %}—{% endif %}</td>
-        <td>{{ a.note if a and a.note else '—' }}</td>
+        <td>
+          {% if a is none and rs %}<span class="badge badge-legal">رزرو سابنت</span>
+          {% elif a is none %}<span class="badge badge-on">آزاد</span>
+          {% else %}<span class="badge badge-legal">اختصاص‌یافته</span>{% endif %}
+        </td>
+        <td>
+          {% if a %}<span class="chip">{{ role_labels.get(a.role, a.role) if a.role else '—' }}</span>
+          {% elif rs %}<span class="muted">شبکه/برادکست سابنت</span>
+          {% else %}—{% endif %}
+        </td>
+        <td>
+          {% if a and a.subnet %}<a href="/ip-manager/ranges/{{ range_row.id }}?q={{ a.subnet.cidr|urlencode }}#subnets"><code>{{ a.subnet.cidr }}</code></a>
+          {% elif rs %}<code>{{ rs.cidr }}</code>
+          {% else %}—{% endif %}
+        </td>
+        <td>
+          {% if a and a.customer %}{% if perms.get('customers') %}<a href="{{ cust_base }}/{{ a.customer_id }}">{{ a.customer.display_name }}</a>{% else %}{{ a.customer.display_name }}{% endif %}
+          {% elif rs and rs.customer %}{% if perms.get('customers') %}<a href="{{ cust_base }}/{{ rs.customer_id }}">{{ rs.customer.display_name }}</a>{% else %}{{ rs.customer.display_name }}{% endif %}
+          {% else %}—{% endif %}
+        </td>
+        <td>
+          {% if a and a.service %}{% if perms.get('services') %}<a href="{{ svc_base }}/{{ a.service_id }}"><code>{{ a.service.code }}</code></a>{% else %}<code>{{ a.service.code }}</code>{% endif %}
+          {% elif rs and rs.service %}{% if perms.get('services') %}<a href="{{ svc_base }}/{{ rs.service_id }}"><code>{{ rs.service.code }}</code></a>{% else %}<code>{{ rs.service.code }}</code>{% endif %}
+          {% else %}—{% endif %}
+        </td>
+        <td>{{ a.note if a and a.note else (rs.note if rs and rs.note else '—') }}</td>
         {% if can_write %}
         <td class="actions">
           {% if a %}
           <form method="post" action="/ip-manager/assignments/{{ a.id }}/role" style="display:inline-flex; gap:6px; align-items:center;">
             <select name="role" style="width:auto;">
-              {% for code, label in roles.items() %}
-              <option value="{{ code }}" {% if a.role == code %}selected{% endif %}>{{ label }}</option>
+              {% if a.role and a.role not in role_codes %}
+              <option value="{{ a.role }}" selected>{{ role_labels.get(a.role, a.role) }}</option>
+              {% endif %}
+              <option value="" {% if not a.role %}selected{% endif %}>— بدون نقش —</option>
+              {% for r in roles %}
+              <option value="{{ r.code }}" {% if a.role == r.code %}selected{% endif %}>{{ r.label }}</option>
               {% endfor %}
             </select>
             <input type="text" name="note" value="{{ a.note or '' }}" placeholder="توضیح" style="width:120px;">
@@ -189,5 +315,8 @@
   <p class="empty">IPی با این مشخصات پیدا نشد.</p>
   {% endif %}
 </section>
+{% if can_write %}
+<script type="application/json" id="customer-services">{{ customer_services|tojson }}</script>
+{% endif %}
 <script src="/static/ip_manager.js"></script>
 {% endblock %}

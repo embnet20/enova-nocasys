@@ -5,6 +5,7 @@
 {% set svc_base = '/admin/services' if perms.get('services') == 'write' else '/agent/services' %}
 <div class="page-head">
   <h1>مدیریت IP</h1>
+  {% if can_write %}<a class="btn-ghost" href="/ip-manager/settings">تنظیمات نقش‌های IP</a>{% endif %}
 </div>
 
 {% if saved %}<p class="ok box">تغییرات با موفقیت ذخیره شد.</p>{% endif %}
@@ -149,7 +150,7 @@
     {% if sec.rows %}
     <table>
       <thead>
-        <tr><th>رنج (CIDR)</th><th>شبکه</th><th>برادکست</th><th>قابل استفاده</th><th>اختصاص‌یافته</th><th>آزاد</th><th>مشتری</th><th>سرویس</th><th>توضیح</th><th></th></tr>
+        <tr><th>رنج (CIDR)</th><th>شبکه</th><th>برادکست</th><th>قابل استفاده</th><th>اختصاص‌یافته</th><th>سابنت‌ها</th><th>آزاد</th><th>مشتری</th><th>سرویس</th><th>توضیح</th><th></th></tr>
       </thead>
       <tbody>
       {% for row in sec.rows %}
@@ -161,6 +162,7 @@
           <td>{{ s.broadcast }}</td>
           <td>{{ s.usable }}</td>
           <td>{{ s.assigned }}</td>
+          <td>{{ s.subnets }}</td>
           <td>{{ s.free }}</td>
           <td>{% if r.customer %}{% if perms.get('customers') %}<a href="{{ cust_base }}/{{ r.customer_id }}">{{ r.customer.code }} — {{ r.customer.display_name }}</a>{% else %}{{ r.customer.code }} — {{ r.customer.display_name }}{% endif %}{% else %}—{% endif %}</td>
           <td>{% if r.service %}{% if perms.get('services') %}<a href="{{ svc_base }}/{{ r.service_id }}"><code>{{ r.service.code }}</code></a>{% else %}<code>{{ r.service.code }}</code>{% endif %}{% else %}—{% endif %}</td>

@@ -79,4 +79,58 @@
       cb.addEventListener("change", updateCount);
     });
   updateCount();
+
+  // اختصاص سابنت: نمایش IPهای سابنت انتخاب‌شده (به‌جز شبکه و برادکست) با انتخاب نقش
+  var subnetSelect = document.getElementById("subnet-cidr");
+  var rolesBox = document.getElementById("subnet-ip-roles");
+  if (subnetSelect && rolesBox) {
+    var ipsMap = {};
+    var roles = [];
+    try {
+      ipsMap = JSON.parse(
+        (document.getElementById("subnet-ips-map") || {}).textContent || "{}"
+      );
+      roles = JSON.parse(
+        (document.getElementById("ip-role-options") || {}).textContent || "[]"
+      );
+    } catch (e) {
+      ipsMap = {};
+      roles = [];
+    }
+    function renderSubnetIps() {
+      rolesBox.innerHTML = "";
+      var ips = ipsMap[subnetSelect.value] || [];
+      ips.forEach(function (ip) {
+        var row = document.createElement("label");
+        row.className = "field";
+        row.style.minWidth = "180px";
+        var title = document.createElement("span");
+        title.innerHTML = "IP <code>" + ip + "</code>";
+        row.appendChild(title);
+
+        var hidden = document.createElement("input");
+        hidden.type = "hidden";
+        hidden.name = "subnet_ip";
+        hidden.value = ip;
+        row.appendChild(hidden);
+
+        var select = document.createElement("select");
+        select.name = "subnet_role";
+        var empty = document.createElement("option");
+        empty.value = "";
+        empty.textContent = "— بدون نقش —";
+        select.appendChild(empty);
+        roles.forEach(function (role) {
+          var opt = document.createElement("option");
+          opt.value = role.code;
+          opt.textContent = role.label;
+          select.appendChild(opt);
+        });
+        row.appendChild(select);
+        rolesBox.appendChild(row);
+      });
+    }
+    subnetSelect.addEventListener("change", renderSubnetIps);
+    renderSubnetIps();
+  }
 })();

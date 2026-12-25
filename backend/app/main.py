@@ -16,6 +16,7 @@ from .api.support import router as support_router
 from .api.support_cases import router as support_cases_router
 from .api.webhooks import router as webhooks_router
 from .config import settings
+from .core import ip_manager
 from .core.auth import ensure_default_admin
 from .core.permissions import ensure_default_group
 from .core.tickets import ensure_defaults as ensure_ticket_defaults
@@ -35,6 +36,7 @@ async def lifespan(app: FastAPI):
                 ensure_default_admin(db)
                 ensure_default_group(db)
                 ensure_ticket_defaults(db)
+                ip_manager.ensure_defaults(db)
             finally:
                 db.close()
             break

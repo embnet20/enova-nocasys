@@ -1,8 +1,9 @@
-"""مدیریت IP — گروه‌ها، رنج‌های /24، محاسبه خودکار سابنت/CIDR و اختصاص IP به مشتری و سرویس."""
+"""مدیریت IP — گروه‌ها، رنج‌ها، سابنت‌ها، نقش‌ها و اختصاص IP به مشتری و سرویس."""
 from __future__ import annotations
 
 import ipaddress
 import math
+import uuid
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
@@ -13,12 +14,23 @@ from ..models import (
     IPAssignment,
     IPGroup,
     IPRange,
+    IPRole,
+    IPSubnet,
     Service,
 )
 
-IP_ROLES = IP_ROLE_LABELS
 _MAP = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 PER_PAGE = 256
+
+# نقش‌های پیش‌فرض (اولین اجرا)؛ از تنظیمات مدیریت IP قابل تغییرند.
+DEFAULT_ROLES = [
+    ("router2", "روتر 2"),
+    ("router4", "روتر 4"),
+    ("ap", "آنتن AP"),
+    ("station", "آنتن ST"),
+    ("customer_router", "روتر مشتری"),
+    ("pop_switch", "سوئیچ پاپ سایت"),
+]
 
 
 def clean(value) -> str:
@@ -82,6 +94,92 @@ def _ip_sort_key(ip: str) -> int:
         return int(ipaddress.ip_address(ip))
     except ValueError:
         return 0
+
+
+# ---------------------------------------------------------------------------
+# نقش‌های IP (قابل تنظیم از تنظیمات مدیریت IP)
+# ---------------------------------------------------------------------------
+def ensure_defaults(db: Session) -> None:
+    """اگر هیچ نقشی ثبت نشده باشد، نقش‌های پیش‌فرض ساخته می‌شوند."""
+    if db.query(IPRole).count():
+        return
+    for index, (code, label) in enumerate(DEFAULT_ROLES):
+        db.add(IPRole(code=code, label=label, sort_order=index))
+    db.commit()
+
+
+def list_roles(db: Session) -> list[IPRole]:
+    return db.query(IPRole).order_by(IPRole.sort_order, IPRole.id).all()
+
+
+def role_items(db: Session) -> list[dict]:
+    return [{"code": role.code, "label": role.label} for role in list_roles(db)]
+
+
+def role_label_map(db: Session) -> dict[str, str]:
+    """کد نقش ← برچسب؛ نقش‌های تنظیمات روی برچسب‌های قدیمی اولویت دارند."""
+    mapping = dict(IP_ROLE_LABELS)
+    for role in db.query(IPRole).all():
+        mapping[role.code] = role.label
+    return mapping
+
+
+def _allowed_role_codes(db: Session) -> set[str]:
+    codes = {role.code for role in db.query(IPRole).all()}
+    return codes | set(IP_ROLE_LABELS)
+
+
+def _valid_role(db: Session, role: str, allow_empty: bool = False) -> str:
+    role = clean(role)
+    if not role:
+        if allow_empty:
+            return ""
+        raise ValueError("نقش انتخاب‌شده معتبر نیست")
+    if role not in _allowed_role_codes(db):
+        raise ValueError("نقش انتخاب‌شده معتبر نیست")
+    return role
+
+
+def _clean_role_label(db: Session, label: str, exclude_id: int | None = None) -> str:
+    label = clean(label)
+    if not label:
+        raise ValueError("نام نقش الزامی است")
+    if len(label) > 120:
+        raise ValueError("نام نقش حداکثر ۱۲۰ کاراکتر است")
+    query = db.query(IPRole).filter(IPRole.label == label)
+    if exclude_id is not None:
+        query = query.filter(IPRole.id != exclude_id)
+    if query.first():
+        raise ValueError("نقشی با این نام قبلاً ثبت شده است")
+    return label
+
+
+def create_role(db: Session, label: str) -> IPRole:
+    rows = list_roles(db)
+    next_order = (max((row.sort_order or 0) for row in rows) + 1) if rows else 0
+    role = IPRole(
+        code="r" + uuid.uuid4().hex[:10],
+        label=_clean_role_label(db, label),
+        sort_order=next_order,
+    )
+    db.add(role)
+    db.commit()
+    db.refresh(role)
+    return role
+
+
+def update_role(db: Session, role: IPRole, label: str) -> IPRole:
+    role.label = _clean_role_label(db, label, exclude_id=role.id)
+    db.commit()
+    db.refresh(role)
+    return role
+
+
+def delete_role(db: Session, role: IPRole) -> None:
+    if db.query(IPAssignment).filter(IPAssignment.role == role.code).first():
+        raise ValueError("این نقش برای IPهای اختصاص‌یافته استفاده شده و قابل حذف نیست")
+    db.delete(role)
+    db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -176,6 +274,20 @@ def _resolve_owner(
     return customer, service
 
 
+def _require_service_owner(
+    db: Session, customer_id: int = 0, service_id: int = 0
+) -> tuple[Customer, Service]:
+    customer = db.get(Customer, customer_id) if customer_id else None
+    if customer is None:
+        raise ValueError("انتخاب مشتری الزامی است")
+    service = db.get(Service, service_id) if service_id else None
+    if service is None:
+        raise ValueError("انتخاب سرویس الزامی است")
+    if service.customer_id != customer.id:
+        raise ValueError("سرویس انتخاب‌شده متعلق به این مشتری نیست")
+    return customer, service
+
+
 # ---------------------------------------------------------------------------
 # رنج‌ها
 # ---------------------------------------------------------------------------
@@ -244,6 +356,8 @@ def delete_range(db: Session, row: IPRange) -> None:
         raise ValueError(
             "برای این رنج IP اختصاص داده شده است؛ ابتدا IPها را آزاد کنید"
         )
+    if db.query(IPSubnet).filter(IPSubnet.range_id == row.id).first():
+        raise ValueError("از این رنج سابنت اختصاص داده شده است؛ ابتدا سابنت‌ها را آزاد کنید")
     db.delete(row)
     db.commit()
 
@@ -251,9 +365,20 @@ def delete_range(db: Session, row: IPRange) -> None:
 def range_summary(db: Session, row: IPRange) -> dict:
     net = _network_of(row)
     usable = max(0, net.num_addresses - 2)
-    assigned = (
-        db.query(IPAssignment).filter(IPAssignment.range_id == row.id).count()
-    )
+    assignments = db.query(IPAssignment).filter(IPAssignment.range_id == row.id).all()
+    assigned_ips = {item.ip for item in assignments}
+    subnets = db.query(IPSubnet).filter(IPSubnet.range_id == row.id).all()
+    reserved: set[str] = set()
+    for sub_row in subnets:
+        try:
+            sub = ipaddress.ip_network(sub_row.cidr, strict=False)
+        except ValueError:
+            continue
+        for addr in (sub.network_address, sub.broadcast_address):
+            if addr in net and addr not in (net.network_address, net.broadcast_address):
+                reserved.add(str(addr))
+    reserved -= assigned_ips
+    occupied = len(assigned_ips) + len(reserved)
     return {
         "network": str(net.network_address),
         "broadcast": str(net.broadcast_address),
@@ -261,8 +386,10 @@ def range_summary(db: Session, row: IPRange) -> dict:
         "prefix": net.prefixlen,
         "total_addresses": net.num_addresses,
         "usable": usable,
-        "assigned": assigned,
-        "free": max(0, usable - assigned),
+        "assigned": len(assigned_ips),
+        "reserved": len(reserved),
+        "subnets": len(subnets),
+        "free": max(0, usable - occupied),
     }
 
 
@@ -333,6 +460,200 @@ def grouped_ranges(
 
 
 # ---------------------------------------------------------------------------
+# سابنت‌های داخل رنج (مثلاً /29 از /24)
+# ---------------------------------------------------------------------------
+def normalize_subnet_prefix(row: IPRange, prefix) -> int:
+    net = _network_of(row)
+    try:
+        value = int(prefix)
+    except (TypeError, ValueError):
+        value = 29
+    if value <= net.prefixlen or value > 30:
+        value = 29 if 29 > net.prefixlen else net.prefixlen + 1
+    return value
+
+
+def _subnet_usable_ips(sub: ipaddress.IPv4Network) -> list[str]:
+    if sub.num_addresses <= 2:
+        return []
+    base = int(sub.network_address)
+    return [
+        str(ipaddress.IPv4Address(base + offset))
+        for offset in range(1, sub.num_addresses - 1)
+    ]
+
+
+def free_subnets(
+    db: Session, row: IPRange, prefix=29, limit: int = 64
+) -> list[dict]:
+    """سابنت‌های آزاد و هم‌تراز داخل رنج با پیشوند مشخص (پیش‌فرض /29)."""
+    net = _network_of(row)
+    prefix = normalize_subnet_prefix(row, prefix)
+    if prefix <= net.prefixlen or prefix > 30:
+        return []
+    occupied_nets = [
+        ipaddress.ip_network(item.cidr, strict=False)
+        for item in db.query(IPSubnet).filter(IPSubnet.range_id == row.id).all()
+    ]
+    assigned_addrs = [
+        ipaddress.ip_address(ip)
+        for (ip,) in db.query(IPAssignment.ip)
+        .filter(IPAssignment.range_id == row.id)
+        .all()
+    ]
+    result: list[dict] = []
+    for sub in net.subnets(new_prefix=prefix):
+        # سابنت نباید شامل آدرس شبکه یا برادکست خود رنج باشد
+        if (
+            sub.network_address == net.network_address
+            or sub.broadcast_address == net.broadcast_address
+        ):
+            continue
+        if any(sub.overlaps(other) for other in occupied_nets):
+            continue
+        if any(addr in sub for addr in assigned_addrs):
+            continue
+        ips = _subnet_usable_ips(sub)
+        if not ips:
+            continue
+        result.append(
+            {
+                "cidr": str(sub),
+                "network": str(sub.network_address),
+                "broadcast": str(sub.broadcast_address),
+                "prefix": sub.prefixlen,
+                "ips": ips,
+                "ip_count": len(ips),
+            }
+        )
+        if len(result) >= limit:
+            break
+    return result
+
+
+def list_subnets(db: Session, row: IPRange) -> list[IPSubnet]:
+    rows = (
+        db.query(IPSubnet)
+        .options(
+            joinedload(IPSubnet.customer),
+            joinedload(IPSubnet.service),
+            joinedload(IPSubnet.assignments).joinedload(IPAssignment.customer),
+            joinedload(IPSubnet.assignments).joinedload(IPAssignment.service),
+        )
+        .filter(IPSubnet.range_id == row.id)
+        .all()
+    )
+    rows.sort(key=lambda item: int(ipaddress.ip_network(item.cidr, strict=False).network_address))
+    return rows
+
+
+def service_subnets(db: Session, service_id: int) -> list[IPSubnet]:
+    rows = (
+        db.query(IPSubnet)
+        .options(
+            joinedload(IPSubnet.range),
+            joinedload(IPSubnet.assignments),
+        )
+        .filter(IPSubnet.service_id == service_id)
+        .all()
+    )
+    rows.sort(key=lambda item: int(ipaddress.ip_network(item.cidr, strict=False).network_address))
+    return rows
+
+
+def allocate_subnet(
+    db: Session,
+    row: IPRange,
+    cidr_text: str,
+    customer_id: int = 0,
+    service_id: int = 0,
+    ip_roles: dict[str, str] | None = None,
+    note: str = "",
+) -> IPSubnet:
+    """اختصاص یک سابنت (مثلاً /29) از رنج به مشتری و سرویس با نقش هر IP."""
+    customer, service = _require_service_owner(db, customer_id, service_id)
+    net = _network_of(row)
+    text = normalize_digits(cidr_text)
+    if not text or "/" not in text:
+        raise ValueError("آدرس سابنت (مثلاً 10.20.30.8/29) الزامی است")
+    try:
+        sub = ipaddress.ip_network(text, strict=True)
+    except ValueError:
+        raise ValueError(
+            f"سابنت «{text}» معتبر نیست یا با مرز شبکه هم‌تراز نیست"
+        ) from None
+    if sub.version != 4:
+        raise ValueError("فقط سابنت‌های IPv4 پشتیبانی می‌شوند")
+    if sub.prefixlen <= net.prefixlen or sub.prefixlen > 30:
+        raise ValueError(
+            f"پیشوند سابنت باید کوچک‌تر از رنج /{net.prefixlen} و حداکثر /30 باشد"
+        )
+    if not sub.subnet_of(net):
+        raise ValueError(f"سابنت {sub} داخل رنج {row.cidr} نیست")
+    if net.network_address in sub or net.broadcast_address in sub:
+        raise ValueError("سابنت نمی‌تواند شامل آدرس شبکه یا برادکست خود رنج باشد")
+
+    for existing in db.query(IPSubnet).all():
+        if ipaddress.ip_network(existing.cidr, strict=False).overlaps(sub):
+            raise ValueError(
+                f"سابنت {sub} با سابنت ثبت‌شدهٔ {existing.cidr} هم‌پوشانی دارد"
+            )
+
+    conflicts = []
+    for item in db.query(IPAssignment).filter(IPAssignment.range_id == row.id).all():
+        try:
+            addr = ipaddress.ip_address(item.ip)
+        except ValueError:
+            continue
+        if addr in sub:
+            conflicts.append(item.ip)
+    if conflicts:
+        raise ValueError(
+            "برخی IPهای این سابنت قبلاً اختصاص داده شده‌اند: " + "، ".join(conflicts)
+        )
+
+    ip_roles = ip_roles or {}
+    sub_row = IPSubnet(
+        range_id=row.id,
+        cidr=str(sub),
+        network=str(sub.network_address),
+        broadcast=str(sub.broadcast_address),
+        prefix=sub.prefixlen,
+        customer_id=customer.id,
+        service_id=service.id,
+        note=clean(note),
+    )
+    db.add(sub_row)
+    db.flush()
+
+    for ip in _subnet_usable_ips(sub):
+        role = _valid_role(db, ip_roles.get(ip, ""), allow_empty=True)
+        db.add(
+            IPAssignment(
+                range_id=row.id,
+                subnet_id=sub_row.id,
+                ip=ip,
+                role=role,
+                customer_id=customer.id,
+                service_id=service.id,
+                note="",
+            )
+        )
+    db.commit()
+    db.refresh(sub_row)
+    return sub_row
+
+
+def delete_subnet(db: Session, subnet: IPSubnet) -> None:
+    """آزادسازی سابنت و همهٔ IPهای آن."""
+    db.query(IPAssignment).filter(IPAssignment.subnet_id == subnet.id).delete(
+        synchronize_session=False
+    )
+    db.delete(subnet)
+    db.commit()
+
+
+# ---------------------------------------------------------------------------
 # لیست IPهای هر رنج
 # ---------------------------------------------------------------------------
 def list_hosts(
@@ -343,9 +664,10 @@ def list_hosts(
     page: int = 1,
     per_page: int = PER_PAGE,
 ) -> dict:
-    """لیست IPهای قابل استفادهٔ رنج همراه با وضعیت آزاد/اختصاص‌یافته."""
+    """لیست IPهای قابل استفادهٔ رنج همراه با وضعیت آزاد/اختصاص‌یافته/رزرو سابنت."""
     net = _network_of(row)
     usable = max(0, net.num_addresses - 2)
+    labels = role_label_map(db)
     assigned = {
         item.ip: item
         for item in db.query(IPAssignment)
@@ -353,10 +675,17 @@ def list_hosts(
             joinedload(IPAssignment.customer),
             joinedload(IPAssignment.service),
             joinedload(IPAssignment.range),
+            joinedload(IPAssignment.subnet),
         )
         .filter(IPAssignment.range_id == row.id)
         .all()
     }
+    reserved: dict[str, IPSubnet] = {}
+    for sub_row in db.query(IPSubnet).filter(IPSubnet.range_id == row.id).all():
+        sub = ipaddress.ip_network(sub_row.cidr, strict=False)
+        for addr in (sub.network_address, sub.broadcast_address):
+            if addr not in (net.network_address, net.broadcast_address):
+                reserved[str(addr)] = sub_row
     q = clean(q)
     status = status if status in ("all", "free", "assigned") else "all"
     needle = q.lower()
@@ -366,29 +695,41 @@ def list_hosts(
     for offset in range(1, usable + 1):
         ip = str(ipaddress.IPv4Address(base + offset))
         assignment = assigned.get(ip)
-        if status == "free" and assignment is not None:
+        reserved_sub = reserved.get(ip)
+        if status == "free" and (assignment is not None or reserved_sub is not None):
             continue
         if status == "assigned" and assignment is None:
             continue
         if needle:
-            hay = ip
+            parts = [ip]
             if assignment is not None:
-                hay = " ".join(
-                    part
-                    for part in (
-                        ip,
-                        assignment.role_label,
+                parts.extend(
+                    [
+                        labels.get(assignment.role, assignment.role or ""),
                         assignment.note or "",
                         assignment.customer.display_name
                         if assignment.customer
                         else "",
                         assignment.service.code if assignment.service else "",
-                    )
-                    if part
+                        assignment.subnet.cidr if assignment.subnet else "",
+                    ]
                 )
+            if reserved_sub is not None:
+                parts.extend(
+                    [
+                        reserved_sub.cidr,
+                        reserved_sub.customer.display_name
+                        if reserved_sub.customer
+                        else "",
+                        reserved_sub.service.code if reserved_sub.service else "",
+                    ]
+                )
+            hay = " ".join(part for part in parts if part)
             if needle not in hay.lower():
                 continue
-        matched.append({"ip": ip, "assignment": assignment})
+        matched.append(
+            {"ip": ip, "assignment": assignment, "reserved_subnet": reserved_sub}
+        )
 
     total = len(matched)
     pages = max(1, math.ceil(total / per_page)) if total else 1
@@ -418,19 +759,16 @@ def assign_ips(
     role: str = "",
     note: str = "",
 ) -> int:
-    customer = db.get(Customer, customer_id) if customer_id else None
-    if customer is None:
-        raise ValueError("انتخاب مشتری الزامی است")
-    service = db.get(Service, service_id) if service_id else None
-    if service is None:
-        raise ValueError("انتخاب سرویس الزامی است")
-    if service.customer_id != customer.id:
-        raise ValueError("سرویس انتخاب‌شده متعلق به این مشتری نیست")
-    role = clean(role) or "other"
-    if role not in IP_ROLES:
-        raise ValueError("نقش انتخاب‌شده معتبر نیست")
+    customer, service = _require_service_owner(db, customer_id, service_id)
+    role = _valid_role(db, clean(role) or "other")
 
     net = _network_of(row)
+    reserved: dict[str, str] = {}
+    for sub_row in db.query(IPSubnet).filter(IPSubnet.range_id == row.id).all():
+        sub = ipaddress.ip_network(sub_row.cidr, strict=False)
+        reserved[str(sub.network_address)] = sub_row.cidr
+        reserved[str(sub.broadcast_address)] = sub_row.cidr
+
     clean_ips: list[str] = []
     for raw in ips:
         text = normalize_digits(raw)
@@ -445,6 +783,10 @@ def assign_ips(
         if addr == net.network_address or addr == net.broadcast_address:
             raise ValueError(f"آدرس {addr} رزرو شده است (شبکه یا برادکست)")
         ip = str(addr)
+        if ip in reserved:
+            raise ValueError(
+                f"آدرس {ip} برای شبکه/برادکست سابنت {reserved[ip]} رزرو شده است"
+            )
         if ip not in clean_ips:
             clean_ips.append(ip)
     if not clean_ips:
@@ -477,10 +819,7 @@ def assign_ips(
 def update_assignment(
     db: Session, assignment: IPAssignment, role: str = "", note: str = ""
 ) -> IPAssignment:
-    role = clean(role)
-    if role not in IP_ROLES:
-        raise ValueError("نقش انتخاب‌شده معتبر نیست")
-    assignment.role = role
+    assignment.role = _valid_role(db, role, allow_empty=True)
     assignment.note = clean(note)
     db.commit()
     db.refresh(assignment)
@@ -525,23 +864,43 @@ def service_ranges(db: Session, service_id: int) -> list[IPRange]:
 def customer_service_ip_map(
     db: Session, customer_id: int, services: list[Service]
 ) -> list[dict]:
-    """برای هر سرویس مشتری: سابنت‌ها و IPهای اختصاص‌یافته به همان سرویس."""
+    """برای هر سرویس مشتری: سابنت‌ها، سابنت‌های تخصیص‌یافته و IPهای همان سرویس."""
     ranges_by_service: dict[int, list[IPRange]] = {}
     for row in customer_ranges(db, customer_id):
         if row.service_id:
             ranges_by_service.setdefault(row.service_id, []).append(row)
+    subnets_by_service: dict[int, list[IPSubnet]] = {}
+    customer_subnets = (
+        db.query(IPSubnet)
+        .options(joinedload(IPSubnet.range))
+        .filter(
+            or_(
+                IPSubnet.customer_id == customer_id,
+                IPSubnet.service.has(Service.customer_id == customer_id),
+            )
+        )
+        .all()
+    )
+    for item in customer_subnets:
+        subnets_by_service.setdefault(item.service_id, []).append(item)
+    for items in subnets_by_service.values():
+        items.sort(
+            key=lambda item: int(ipaddress.ip_network(item.cidr, strict=False).network_address)
+        )
     assigns_by_service: dict[int, list[IPAssignment]] = {}
     for item in customer_assignments(db, customer_id):
         assigns_by_service.setdefault(item.service_id, []).append(item)
     result: list[dict] = []
     for service in services:
         svc_ranges = ranges_by_service.get(service.id, [])
+        svc_subnets = subnets_by_service.get(service.id, [])
         svc_assigns = assigns_by_service.get(service.id, [])
-        if svc_ranges or svc_assigns:
+        if svc_ranges or svc_subnets or svc_assigns:
             result.append(
                 {
                     "service": service,
                     "ranges": svc_ranges,
+                    "subnets": svc_subnets,
                     "assignments": svc_assigns,
                 }
             )
@@ -554,6 +913,7 @@ def customer_assignments(db: Session, customer_id: int) -> list[IPAssignment]:
         .options(
             joinedload(IPAssignment.range),
             joinedload(IPAssignment.service),
+            joinedload(IPAssignment.subnet),
         )
         .join(Service, IPAssignment.service_id == Service.id)
         .filter(
@@ -571,7 +931,7 @@ def customer_assignments(db: Session, customer_id: int) -> list[IPAssignment]:
 def service_assignments(db: Session, service_id: int) -> list[IPAssignment]:
     rows = (
         db.query(IPAssignment)
-        .options(joinedload(IPAssignment.range))
+        .options(joinedload(IPAssignment.range), joinedload(IPAssignment.subnet))
         .filter(IPAssignment.service_id == service_id)
         .all()
     )

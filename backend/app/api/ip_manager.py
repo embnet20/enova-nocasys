@@ -1,4 +1,4 @@
-"""مسیرهای ماژول مدیریت IP: رنج‌ها، لیست IPها و اختصاص به مشتری و سرویس."""
+"""مسیرهای ماژول مدیریت IP: رنج‌ها، سابنت‌ها، نقش‌ها، لیست IPها و اختصاص به مشتری و سرویس."""
 from __future__ import annotations
 
 from urllib.parse import quote
@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..core import ip_manager, permissions
 from ..database import get_db
-from ..models import Customer, Employee, IPAssignment, IPGroup, IPRange
+from ..models import Customer, Employee, IPAssignment, IPGroup, IPRange, IPRole, IPSubnet
 from .common import require_permission, templates
 
 router = APIRouter()
@@ -36,6 +36,10 @@ def _redirect(url: str, error: str = "", saved: str = "") -> RedirectResponse:
 
 def _range_redirect(rid: int, error: str = "", saved: str = "") -> RedirectResponse:
     return _redirect(f"/ip-manager/ranges/{rid}", error=error, saved=saved)
+
+
+def _settings_redirect(error: str = "", saved: str = "") -> RedirectResponse:
+    return _redirect("/ip-manager/settings", error=error, saved=saved)
 
 
 @router.get("/ip-manager", response_class=HTMLResponse)
@@ -82,6 +86,73 @@ async def ip_range_list(
     )
 
 
+# ---------------------------- تنظیمات نقش‌های IP ----------------------------
+@router.get("/ip-manager/settings", response_class=HTMLResponse)
+async def ip_settings(
+    request: Request,
+    saved: str = "",
+    error: str = "",
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_permission("ip_manager", "write")),
+):
+    return templates.TemplateResponse(
+        "ip_settings.html",
+        {
+            "request": request,
+            "roles": ip_manager.list_roles(db),
+            "saved": saved,
+            "error": error,
+        },
+    )
+
+
+@router.post("/ip-manager/settings/roles")
+async def ip_role_create(
+    label: str = Form(""),
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_permission("ip_manager", "write")),
+):
+    try:
+        ip_manager.create_role(db, label)
+    except ValueError as exc:
+        return _settings_redirect(error=str(exc))
+    return _settings_redirect(saved="1")
+
+
+@router.post("/ip-manager/settings/roles/{role_id}")
+async def ip_role_update(
+    role_id: int,
+    label: str = Form(""),
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_permission("ip_manager", "write")),
+):
+    role = db.get(IPRole, role_id)
+    if role is None:
+        raise HTTPException(404)
+    try:
+        ip_manager.update_role(db, role, label)
+    except ValueError as exc:
+        return _settings_redirect(error=str(exc))
+    return _settings_redirect(saved="1")
+
+
+@router.post("/ip-manager/settings/roles/{role_id}/delete")
+async def ip_role_delete(
+    role_id: int,
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_permission("ip_manager", "write")),
+):
+    role = db.get(IPRole, role_id)
+    if role is None:
+        raise HTTPException(404)
+    try:
+        ip_manager.delete_role(db, role)
+    except ValueError as exc:
+        return _settings_redirect(error=str(exc))
+    return _settings_redirect(saved="1")
+
+
+# --------------------------------- گروه‌ها ---------------------------------
 @router.post("/ip-manager/groups")
 async def ip_group_create(
     name: str = Form(""),
@@ -130,6 +201,7 @@ async def ip_group_delete(
     return _redirect("/ip-manager", saved="1")
 
 
+# ---------------------------------- رنج‌ها ----------------------------------
 @router.post("/ip-manager/ranges")
 async def ip_range_create(
     request: Request,
@@ -160,6 +232,7 @@ async def ip_range_detail(
     status: str = "all",
     q: str = "",
     page: int = 1,
+    prefix: str = "29",
     saved: str = "",
     error: str = "",
     db: Session = Depends(get_db),
@@ -173,6 +246,11 @@ async def ip_range_detail(
     stats = ip_manager.range_summary(db, row)
     listing = ip_manager.list_hosts(db, row, status=status, q=q, page=page)
     can_write = permissions.has_permission(user, "ip_manager", "write")
+    subnet_prefix = ip_manager.normalize_subnet_prefix(row, prefix)
+    candidates = (
+        ip_manager.free_subnets(db, row, subnet_prefix) if can_write else []
+    )
+    role_items = ip_manager.role_items(db)
     return templates.TemplateResponse(
         "ip_range_detail.html",
         {
@@ -187,7 +265,13 @@ async def ip_range_detail(
             "customer_services": ip_manager.customer_services_payload(db)
             if can_write
             else {},
-            "roles": ip_manager.IP_ROLES,
+            "roles": role_items,
+            "role_codes": [item["code"] for item in role_items],
+            "role_labels": ip_manager.role_label_map(db),
+            "subnets": ip_manager.list_subnets(db, row),
+            "subnet_prefix": subnet_prefix,
+            "subnet_candidates": candidates,
+            "subnet_ips_map": {item["cidr"]: item["ips"] for item in candidates},
             "can_write": can_write,
             "saved": saved,
             "error": error,
@@ -238,6 +322,55 @@ async def ip_range_delete(
     return _redirect("/ip-manager", saved="1")
 
 
+# ------------------------------ تخصیص سابنت -------------------------------
+@router.post("/ip-manager/ranges/{rid}/subnets")
+async def ip_subnet_create(
+    rid: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_permission("ip_manager", "write")),
+):
+    row = db.get(IPRange, rid)
+    if row is None:
+        raise HTTPException(404)
+    form = await request.form()
+    ips = [str(value).strip() for value in form.getlist("subnet_ip")]
+    role_values = [str(value) for value in form.getlist("subnet_role")]
+    ip_roles: dict[str, str] = {}
+    for index, ip in enumerate(ips):
+        if not ip:
+            continue
+        ip_roles[ip] = role_values[index] if index < len(role_values) else ""
+    try:
+        ip_manager.allocate_subnet(
+            db,
+            row,
+            str(form.get("subnet_cidr", "")),
+            customer_id=_to_int(form.get("customer_id")),
+            service_id=_to_int(form.get("service_id")),
+            ip_roles=ip_roles,
+            note=str(form.get("note", "")),
+        )
+    except ValueError as exc:
+        return _range_redirect(rid, error=str(exc))
+    return _range_redirect(rid, saved="1")
+
+
+@router.post("/ip-manager/subnets/{sid}/delete")
+async def ip_subnet_delete(
+    sid: int,
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_permission("ip_manager", "write")),
+):
+    subnet = db.get(IPSubnet, sid)
+    if subnet is None:
+        raise HTTPException(404)
+    rid = subnet.range_id
+    ip_manager.delete_subnet(db, subnet)
+    return _range_redirect(rid, saved="1")
+
+
+# --------------------------- اختصاص IPهای تکی ---------------------------
 @router.post("/ip-manager/ranges/{rid}/assign")
 async def ip_range_assign(
     rid: int,

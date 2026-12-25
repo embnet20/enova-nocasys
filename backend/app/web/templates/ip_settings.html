@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}تنظیمات مدیریت IP — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>تنظیمات مدیریت IP</h1>
+  <a class="btn-ghost" href="/ip-manager">بازگشت به مدیریت IP</a>
+</div>
+
+{% if saved %}<p class="ok box">تغییرات با موفقیت ذخیره شد.</p>{% endif %}
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<section class="panel">
+  <h2>نقش‌های IP ({{ roles|length }})</h2>
+  <p class="muted">این گزینه‌ها در فرم اختصاص IP و فرم اختصاص سابنت به‌عنوان «کجا ست شده» نمایش داده می‌شوند.</p>
+  {% if roles %}
+  <table>
+    <thead><tr><th>نام نقش</th><th></th></tr></thead>
+    <tbody>
+    {% for role in roles %}
+      {% set fid = 'role-form-' ~ role.id %}
+      <tr>
+        <td>
+          <form id="{{ fid }}" method="post" action="/ip-manager/settings/roles/{{ role.id }}"></form>
+          <input type="text" name="label" value="{{ role.label }}" required form="{{ fid }}">
+        </td>
+        <td class="actions">
+          <button type="submit" form="{{ fid }}">ذخیره</button>
+          <form method="post" action="/ip-manager/settings/roles/{{ role.id }}/delete" onsubmit="return confirm('این نقش حذف شود؟');" style="display:inline">
+            <button type="submit" class="btn-danger">حذف</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">هنوز نقشی ثبت نشده است.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>افزودن نقش جدید</h2>
+  <form method="post" action="/ip-manager/settings/roles" class="form">
+    <div class="form-grid">
+      <label class="field">نام نقش
+        <input type="text" name="label" required placeholder="مثلاً سوئیچ مشتری">
+      </label>
+    </div>
+    <div class="form-actions"><button type="submit">افزودن نقش</button></div>
+  </form>
+</section>
+{% endblock %}
