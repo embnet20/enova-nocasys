@@ -29,6 +29,16 @@ TICKET_STATUS_LABELS = {
     "resolved": "رفع شده",
 }
 
+IP_ROLE_LABELS = {
+    "ap": "آنتن AP",
+    "station": "ایستگاه ST",
+    "router": "روتر مشتری",
+    "switch": "سوئیچ",
+    "server": "سرور",
+    "camera": "دوربین",
+    "other": "سایر",
+}
+
 
 class Customer(Base):
     """مشتری؛ یک جدول برای هر دو نوع حقوقی (شرکتی) و حقیقی (شخصی)."""
@@ -197,6 +207,65 @@ class ServiceIP(Base):
     __table_args__ = (
         UniqueConstraint("service_id", "ip", name="uq_service_ip"),
     )
+
+
+class IPRange(Base):
+    """رنج IP (مثلاً /24)؛ شبکه، برادکست و پیشوند خودکار محاسبه می‌شوند."""
+
+    __tablename__ = "ip_ranges"
+
+    id = Column(Integer, primary_key=True)
+    cidr = Column(String(64), nullable=False, unique=True, index=True)
+    network = Column(String(64), default="")
+    broadcast = Column(String(64), default="")
+    prefix = Column(Integer, default=24)
+    customer_id = Column(
+        Integer, ForeignKey("customers.id"), nullable=True, index=True
+    )  # مالک رنج (اختیاری)
+    notes = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    customer = relationship("Customer")
+    assignments = relationship(
+        "IPAssignment",
+        back_populates="range",
+        cascade="all, delete-orphan",
+        order_by="IPAssignment.id",
+    )
+
+
+class IPAssignment(Base):
+    """اختصاص یک IP از رنج به مشتری و سرویس با نقش مشخص (AP، ST، روتر و ...)."""
+
+    __tablename__ = "ip_assignments"
+
+    id = Column(Integer, primary_key=True)
+    range_id = Column(
+        Integer,
+        ForeignKey("ip_ranges.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    ip = Column(String(64), nullable=False, unique=True, index=True)
+    role = Column(String(30), default="other")
+    customer_id = Column(
+        Integer, ForeignKey("customers.id"), nullable=False, index=True
+    )
+    service_id = Column(
+        Integer, ForeignKey("services.id"), nullable=False, index=True
+    )
+    note = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    range = relationship("IPRange", back_populates="assignments")
+    customer = relationship("Customer")
+    service = relationship("Service")
+
+    @property
+    def role_label(self) -> str:
+        return IP_ROLE_LABELS.get(self.role, self.role or "")
 
 
 class UserGroup(Base):

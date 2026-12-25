@@ -1,8 +1,11 @@
 from .models import (  # noqa: F401
+    IP_ROLE_LABELS,
     TICKET_STATUS_LABELS,
     ChatMessage,
     Customer,
     Employee,
+    IPAssignment,
+    IPRange,
     PopSite,
     Service,
     ServiceIP,
@@ -18,10 +21,13 @@ from .models import (  # noqa: F401
 )
 
 __all__ = [
+    "IP_ROLE_LABELS",
     "TICKET_STATUS_LABELS",
     "ChatMessage",
     "Customer",
     "Employee",
+    "IPAssignment",
+    "IPRange",
     "PopSite",
     "Service",
     "ServiceIP",

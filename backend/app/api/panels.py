@@ -7,7 +7,16 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
-from ..core import auth, customers, permissions, popsites, reports, services, support_cases
+from ..core import (
+    auth,
+    customers,
+    ip_manager,
+    permissions,
+    popsites,
+    reports,
+    services,
+    support_cases,
+)
 from ..core import tickets as tickets_core
 from ..database import get_db
 from ..models import Customer, Employee, PopSite, Service, UserGroup
@@ -175,6 +184,7 @@ async def admin_customer_detail(
         raise HTTPException(404)
     can_view_tickets = permissions.has_permission(user, "tickets", "read")
     can_view_support = permissions.has_permission(user, "support", "read")
+    can_view_ips = permissions.has_permission(user, "ip_manager", "read")
     return templates.TemplateResponse(
         "customer_detail.html",
         {
@@ -189,6 +199,13 @@ async def admin_customer_detail(
             if can_view_support
             else [],
             "can_view_support": can_view_support,
+            "customer_ip_ranges": ip_manager.customer_ranges(db, customer.id)
+            if can_view_ips
+            else [],
+            "customer_ip_assignments": ip_manager.customer_assignments(db, customer.id)
+            if can_view_ips
+            else [],
+            "can_view_ips": can_view_ips,
             "saved": saved,
             "can_edit": True,
         },
@@ -505,6 +522,10 @@ async def admin_service_detail(
         if can_view_support
         else []
     )
+    can_view_ips = permissions.has_permission(user, "ip_manager", "read")
+    service_ip_assignments = (
+        ip_manager.service_assignments(db, service.id) if can_view_ips else []
+    )
     return templates.TemplateResponse(
         "service_detail.html",
         {
@@ -512,6 +533,8 @@ async def admin_service_detail(
             "service": service,
             "support_tickets": support_tickets,
             "can_view_support": can_view_support,
+            "service_ip_assignments": service_ip_assignments,
+            "can_view_ips": can_view_ips,
             "saved": saved,
             "can_edit": True,
         },
@@ -778,6 +801,7 @@ async def agent_customer_detail(
         raise HTTPException(404)
     can_view_tickets = permissions.has_permission(user, "tickets", "read")
     can_view_support = permissions.has_permission(user, "support", "read")
+    can_view_ips = permissions.has_permission(user, "ip_manager", "read")
     return templates.TemplateResponse(
         "customer_detail.html",
         {
@@ -792,6 +816,13 @@ async def agent_customer_detail(
             if can_view_support
             else [],
             "can_view_support": can_view_support,
+            "customer_ip_ranges": ip_manager.customer_ranges(db, customer.id)
+            if can_view_ips
+            else [],
+            "customer_ip_assignments": ip_manager.customer_assignments(db, customer.id)
+            if can_view_ips
+            else [],
+            "can_view_ips": can_view_ips,
             "saved": saved,
             "can_edit": permissions.has_permission(user, "customers", "write"),
         },
@@ -841,6 +872,10 @@ async def agent_service_detail(
         if can_view_support
         else []
     )
+    can_view_ips = permissions.has_permission(user, "ip_manager", "read")
+    service_ip_assignments = (
+        ip_manager.service_assignments(db, service.id) if can_view_ips else []
+    )
     return templates.TemplateResponse(
         "service_detail.html",
         {
@@ -848,6 +883,8 @@ async def agent_service_detail(
             "service": service,
             "support_tickets": support_tickets,
             "can_view_support": can_view_support,
+            "service_ip_assignments": service_ip_assignments,
+            "can_view_ips": can_view_ips,
             "saved": saved,
             "can_edit": permissions.has_permission(user, "services", "write"),
         },

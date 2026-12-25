@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
+from .api.ip_manager import router as ip_manager_router
 from .api.tickets import router as tickets_router
 from .api.panels import router as panels_router
 from .api.support import router as support_router
@@ -47,6 +48,7 @@ app = FastAPI(title="Support Assistant", lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, max_age=86400 * 7)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(panels_router)
+app.include_router(ip_manager_router)
 app.include_router(tickets_router)
 app.include_router(support_router)
 app.include_router(support_cases_router)

@@ -61,6 +61,7 @@ def home_for(user: Employee | None) -> str:
         ("support", "/support"),
         ("customers", "/agent/customers"),
         ("services", "/agent/services"),
+        ("ip_manager", "/ip-manager"),
         ("pop_sites", "/agent/pop-sites"),
         ("reports", "/admin/reports"),
         ("chat", "/agent/chat"),

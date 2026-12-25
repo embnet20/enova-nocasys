@@ -45,6 +45,9 @@
         {% if perms.get('services') %}
         <a href="{{ svc_base }}" class="{{ 'active' if '/services' in path else '' }}">سرویس‌ها</a>
         {% endif %}
+        {% if perms.get('ip_manager') %}
+        <a href="/ip-manager" class="{{ 'active' if path.startswith('/ip-manager') else '' }}">مدیریت IP</a>
+        {% endif %}
         {% if perms.get('tickets') %}
         <a href="/tickets" class="{{ 'active' if path.startswith('/tickets') else '' }}">تیکت‌ها</a>
         {% endif %}

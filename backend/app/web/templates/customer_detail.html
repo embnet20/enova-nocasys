@@ -74,6 +74,45 @@
 
 <section class="panel">
   <div class="panel-head">
+    <h2>رنج‌ها و IPهای این مشتری</h2>
+    {% if perms.get('ip_manager') %}<a class="btn-ghost" href="/ip-manager">مدیریت IP</a>{% endif %}
+  </div>
+  {% if not can_view_ips %}
+  <p class="muted">شما دسترسی مشاهدهٔ مدیریت IP را ندارید.</p>
+  {% else %}
+  <div class="detail-grid" style="margin-bottom: 12px;">
+    <div class="wide"><span>رنج‌های اختصاص‌یافته به این مشتری ({{ customer_ip_ranges|length }})</span>
+      <strong>
+        {% if customer_ip_ranges %}
+          {% for r in customer_ip_ranges %}<a class="chip" href="/ip-manager/ranges/{{ r.id }}">{{ r.cidr }}</a>{% endfor %}
+        {% else %}—{% endif %}
+      </strong>
+    </div>
+  </div>
+  {% if customer_ip_assignments %}
+  <table>
+    <thead><tr><th>IP</th><th>نقش</th><th>سرویس</th><th>رنج</th><th>توضیح</th><th></th></tr></thead>
+    <tbody>
+    {% for a in customer_ip_assignments %}
+      <tr>
+        <td><code>{{ a.ip }}</code></td>
+        <td><span class="chip">{{ a.role_label }}</span></td>
+        <td>{% if a.service %}{% if perms.get('services') %}<a href="{{ svc_base }}/{{ a.service_id }}"><code>{{ a.service.code }}</code></a>{% else %}<code>{{ a.service.code }}</code>{% endif %}{% else %}—{% endif %}</td>
+        <td>{% if a.range %}<a href="/ip-manager/ranges/{{ a.range_id }}?q={{ a.ip }}"><code>{{ a.range.cidr }}</code></a>{% else %}—{% endif %}</td>
+        <td>{{ a.note or '—' }}</td>
+        <td class="actions"><a href="/ip-manager/ranges/{{ a.range_id }}?q={{ a.ip }}">مشاهده در رنج</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">هنوز IPی از رنج‌ها به سرویس‌های این مشتری اختصاص داده نشده است.</p>
+  {% endif %}
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
     <h2>پشتیبانی‌های این مشتری ({{ customer_support_tickets|length }})</h2>
     {% if perms.get('support') == 'write' %}<a class="btn" href="/support/new">درخواست پشتیبانی</a>{% endif %}
   </div>

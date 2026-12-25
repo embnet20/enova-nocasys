@@ -46,6 +46,7 @@ backend/app/
   api/
     common.py        قالب‌ها و کنترل دسترسی بر اساس منو و گروه
     panels.py        ورود، داشبورد، مشتریان، پاپ سایت‌ها، سرویس‌ها، کارمندان، گروه‌ها، گزارش‌ها
+    ip_manager.py    رنج‌های IP، لیست IPهای آزاد/اختصاص‌یافته و اختصاص به مشتری و سرویس
     support.py       صفحهٔ اتصالات، تست اتصال و گفتگو با مدل
     support_cases.py مسیرهای درخواست پشتیبانی
     tickets.py       تیکت‌ها، صف‌ها، وضعیت‌ها و تنظیمات تیکت
@@ -58,6 +59,7 @@ backend/app/
     customers.py     اعتبارسنجی و CRUD مشتریان
     popsites.py      اعتبارسنجی و CRUD پاپ سایت‌ها
     services.py      اعتبارسنجی و CRUD سرویس‌ها و IPها
+    ip_manager.py    محاسبه سابنت/CIDR، رنج‌ها و اختصاص IP با نقش (AP، ST، روتر و ...)
     reports.py       آمار داشبورد و گزارش‌ها
     assistant.py     خلاصهٔ داده و گفتگو با مدل
     support_cases.py باز کردن درخواست، خواندن PRTG، تحلیل مدل و ثبت نتیجه
@@ -109,6 +111,17 @@ Radio Station Model، AP مالکیت، Station مالکیت، آدرس، شما
 - `support_checks`: هر بار بررسی مانیتورینگ برای یک درخواست — موفقیت خواندن PRTG،
   تحلیل مدل/قاعده‌محور، عکس لحظه‌ای وضعیت سنسورها (JSON) و زمان بررسی.
 
+### مدیریت IP (`ip_ranges`، `ip_assignments`)
+
+- `ip_ranges`: هر رنج IPv4 (پیش‌فرض `/24`) با `cidr` یکتا، شبکه، برادکست، پیشوند،
+  مالک رنج (مشتری، اختیاری) و توضیح. شبکه، برادکست، ماسک و تعداد IPها خودکار محاسبه می‌شوند و
+  رنج هم‌پوشان پذیرفته نمی‌شود.
+- `ip_assignments`: هر IP از رنج با نقش (`ap`، `station`، `router`، `switch`، `server`،
+  `camera`، `other`) به یک مشتری و سرویس همان مشتری اختصاص می‌یابد. IPهای رنج در صفحهٔ رنج
+  به‌صورت آزاد (Free) و اختصاص‌یافته نمایش داده می‌شوند و هر IP آزاد قابل انتخاب و اختصاص است.
+- در صفحهٔ مشتری، رنج‌های مالکیت مشتری و IPهای اختصاص‌یافته به سرویس‌های او و در صفحهٔ سرویس،
+  IPهای اختصاص‌یافته به همان سرویس با نقش و توضیح نمایش داده می‌شوند.
+
 ### کارمندان و گفتگو (`employees`، `chat_messages`)
 
 کارمند با نقش `admin` یا `agent`؛ گفتگوی هر کارمند با مدل در `chat_messages`
@@ -147,6 +160,7 @@ Radio Station Model، AP مالکیت، Station مالکیت، آدرس، شما
 - `/admin/services`، `/admin/services/new`، `/admin/services/{id}`، `/admin/services/{id}/edit`
 - `/agent`، `/agent/customers`، `/agent/services`، `/agent/pop-sites`، `/agent/chat`
 - `/support`، `/support/new`، `/support/{id}` (POST: `/support`، `/support/{id}/check`، `/support/{id}/resolve`)
+- `/ip-manager`، `/ip-manager/ranges/{id}` (POST: `/ip-manager/ranges`، `/ip-manager/ranges/{id}`، `/ip-manager/ranges/{id}/assign`، `/ip-manager/assignments/{id}/role`، `/ip-manager/assignments/{id}/delete`)
 - `/api/telegram/webhook/{secret}` (POST)
 
 ---

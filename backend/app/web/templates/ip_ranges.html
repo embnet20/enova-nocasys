@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}مدیریت IP — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>مدیریت IP</h1>
+</div>
+
+{% if saved %}<p class="ok box">تغییرات با موفقیت ذخیره شد.</p>{% endif %}
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<section class="panel">
+  <h2>خلاصه</h2>
+  <div class="detail-grid">
+    <div><span>تعداد رنج‌ها</span><strong>{{ totals.ranges }}</strong></div>
+    <div><span>کل IPهای قابل استفاده</span><strong>{{ totals.usable }}</strong></div>
+    <div><span>اختصاص‌یافته</span><strong>{{ totals.assigned }}</strong></div>
+    <div><span>آزاد</span><strong>{{ totals.free }}</strong></div>
+  </div>
+</section>
+
+{% if can_write %}
+<section class="panel">
+  <h2>افزودن رنج IP</h2>
+  <form method="post" action="/ip-manager/ranges" class="form">
+    <div class="form-grid">
+      <label class="field wide">رنج‌های IP (هر خط یک رنج؛ مثلاً 10.20.30.0/24 — اگر پیشوند ننویسید /24 در نظر گرفته می‌شود)
+        <textarea name="ranges" rows="3" required placeholder="10.20.30.0/24&#10;10.20.31.0/24"></textarea>
+      </label>
+      <label class="field">مالک رنج (اختیاری)
+        <input type="text" placeholder="جستجوی مشتری…" data-customer-search="range-customer">
+        <select name="customer_id" id="range-customer">
+          <option value="">— بدون مشتری —</option>
+          {% for c in customers %}
+          <option value="{{ c.id }}">{{ c.code }} — {{ c.display_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">توضیح
+        <input type="text" name="notes" placeholder="مثلاً رنج فیبر پاپ سایت مرکزی">
+      </label>
+    </div>
+    <p class="muted">شبکه، برادکست، ماسک و تعداد IPها به‌صورت خودکار محاسبه می‌شود. رنج‌های هم‌پوشان پذیرفته نمی‌شوند.</p>
+    <div class="form-actions"><button type="submit">افزودن رنج</button></div>
+  </form>
+</section>
+{% endif %}
+
+<form class="filters" method="get" action="/ip-manager">
+  <input type="text" name="q" value="{{ q }}" placeholder="جستجو: رنج، شبکه، مشتری، توضیح…">
+  <button type="submit">جستجو</button>
+  {% if q %}<a class="btn-ghost" href="/ip-manager">حذف جستجو</a>{% endif %}
+</form>
+
+<section class="panel">
+  <h2>رنج‌های IP ({{ rows|length }})</h2>
+  {% if rows %}
+  <table>
+    <thead>
+      <tr><th>رنج (CIDR)</th><th>شبکه</th><th>برادکست</th><th>قابل استفاده</th><th>اختصاص‌یافته</th><th>آزاد</th><th>مالک رنج</th><th>توضیح</th><th></th></tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}
+    {% set r = row.range %}
+    {% set s = row.stats %}
+      <tr>
+        <td><a href="/ip-manager/ranges/{{ r.id }}"><code>{{ r.cidr }}</code></a></td>
+        <td>{{ s.network }}</td>
+        <td>{{ s.broadcast }}</td>
+        <td>{{ s.usable }}</td>
+        <td>{{ s.assigned }}</td>
+        <td>{{ s.free }}</td>
+        <td>{% if r.customer %}{{ r.customer.code }} — {{ r.customer.display_name }}{% else %}—{% endif %}</td>
+        <td>{{ r.notes or '—' }}</td>
+        <td class="actions"><a href="/ip-manager/ranges/{{ r.id }}">مشاهده IPها</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">هنوز رنجی ثبت نشده است.</p>
+  {% endif %}
+</section>
+<script src="/static/ip_manager.js"></script>
+{% endblock %}
