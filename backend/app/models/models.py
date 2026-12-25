@@ -209,6 +209,24 @@ class ServiceIP(Base):
     )
 
 
+class IPGroup(Base):
+    """گروه رنج‌های IP (مثل phpIPAM)؛ رنج‌ها داخل گروه دسته‌بندی می‌شوند."""
+
+    __tablename__ = "ip_groups"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(150), nullable=False, unique=True, index=True)
+    description = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    ranges = relationship(
+        "IPRange",
+        back_populates="group",
+        order_by="IPRange.id",
+    )
+
+
 class IPRange(Base):
     """رنج IP (مثلاً /24)؛ شبکه، برادکست و پیشوند خودکار محاسبه می‌شوند."""
 
@@ -219,14 +237,22 @@ class IPRange(Base):
     network = Column(String(64), default="")
     broadcast = Column(String(64), default="")
     prefix = Column(Integer, default=24)
+    group_id = Column(
+        Integer, ForeignKey("ip_groups.id"), nullable=True, index=True
+    )  # گروه رنج (اختیاری)
     customer_id = Column(
         Integer, ForeignKey("customers.id"), nullable=True, index=True
     )  # مالک رنج (اختیاری)
+    service_id = Column(
+        Integer, ForeignKey("services.id"), nullable=True, index=True
+    )  # سرویس مشتری که این سابنت به آن اختصاص یافته (اختیاری)
     notes = Column(Text, default="")
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
+    group = relationship("IPGroup", back_populates="ranges")
     customer = relationship("Customer")
+    service = relationship("Service")
     assignments = relationship(
         "IPAssignment",
         back_populates="range",

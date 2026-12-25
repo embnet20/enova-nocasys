@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}مدیریت IP — {{ SITE_NAME }}{% endblock %}
 {% block content %}
+{% set cust_base = '/admin/customers' if perms.get('customers') == 'write' else '/agent/customers' %}
+{% set svc_base = '/admin/services' if perms.get('services') == 'write' else '/agent/services' %}
 <div class="page-head">
   <h1>مدیریت IP</h1>
 </div>
@@ -18,6 +20,65 @@
   </div>
 </section>
 
+<section class="panel">
+  <div class="panel-head">
+    <h2>گروه‌های IP ({{ groups|length }})</h2>
+  </div>
+  {% if groups %}
+  <table>
+    <thead><tr><th>نام گروه</th><th>توضیح</th><th>تعداد رنج</th><th></th>{% if can_write %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for g in groups %}
+      <tr>
+        <td><strong>{{ g.group.name }}</strong></td>
+        <td>{{ g.group.description or '—' }}</td>
+        <td>{{ g.range_count }}</td>
+        <td><a href="/ip-manager?group={{ g.group.id }}">نمایش رنج‌ها</a></td>
+        {% if can_write %}
+        <td class="actions">
+          <details>
+            <summary>ویرایش / حذف</summary>
+            <form method="post" action="/ip-manager/groups/{{ g.group.id }}" class="form" style="margin-top:8px;">
+              <label class="field">نام گروه
+                <input type="text" name="name" value="{{ g.group.name }}" required>
+              </label>
+              <label class="field">توضیح
+                <input type="text" name="description" value="{{ g.group.description or '' }}">
+              </label>
+              <div class="form-actions"><button type="submit" class="btn-ghost">ذخیره</button></div>
+            </form>
+            <form method="post" action="/ip-manager/groups/{{ g.group.id }}/delete" onsubmit="return confirm('این گروه حذف شود؟');">
+              <button type="submit" class="btn-danger">حذف گروه</button>
+            </form>
+          </details>
+        </td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">هنوز گروهی ساخته نشده است.</p>
+  {% endif %}
+
+  {% if can_write %}
+  <details class="group-box" style="margin-top: 14px;" {% if not groups %}open{% endif %}>
+    <summary><strong>افزودن گروه IP جدید</strong></summary>
+    <form method="post" action="/ip-manager/groups" class="form">
+      <div class="form-grid">
+        <label class="field">نام گروه
+          <input type="text" name="name" required placeholder="مثلاً رنج‌های فیبر پاپ سایت مرکزی">
+        </label>
+        <label class="field">توضیح (اختیاری)
+          <input type="text" name="description" placeholder="مثلاً رنج‌های اختصاصی مشتریان شرکتی">
+        </label>
+      </div>
+      <div class="form-actions"><button type="submit">افزودن گروه</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
 {% if can_write %}
 <section class="panel">
   <h2>افزودن رنج IP</h2>
@@ -26,7 +87,15 @@
       <label class="field wide">رنج‌های IP (هر خط یک رنج؛ مثلاً 10.20.30.0/24 — اگر پیشوند ننویسید /24 در نظر گرفته می‌شود)
         <textarea name="ranges" rows="3" required placeholder="10.20.30.0/24&#10;10.20.31.0/24"></textarea>
       </label>
-      <label class="field">مالک رنج (اختیاری)
+      <label class="field">گروه IP
+        <select name="group_id" id="range-group">
+          <option value="">— بدون گروه —</option>
+          {% for g in group_options %}
+          <option value="{{ g.id }}" {% if group_filter == g.id|string %}selected{% endif %}>{{ g.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">مشتری مالک رنج (اختیاری)
         <input type="text" placeholder="جستجوی مشتری…" data-customer-search="range-customer">
         <select name="customer_id" id="range-customer">
           <option value="">— بدون مشتری —</option>
@@ -35,50 +104,82 @@
           {% endfor %}
         </select>
       </label>
+      <label class="field">سرویس مشتری برای اختصاص سابنت (اختیاری)
+        <select name="service_id" id="range-service" data-services-map="customer-services" data-customer-select="range-customer">
+          <option value="">— ابتدا مشتری را انتخاب کنید —</option>
+        </select>
+      </label>
       <label class="field">توضیح
         <input type="text" name="notes" placeholder="مثلاً رنج فیبر پاپ سایت مرکزی">
       </label>
     </div>
-    <p class="muted">شبکه، برادکست، ماسک و تعداد IPها به‌صورت خودکار محاسبه می‌شود. رنج‌های هم‌پوشان پذیرفته نمی‌شوند.</p>
+    <p class="muted">شبکه، برادکست، ماسک و تعداد IPها به‌صورت خودکار محاسبه می‌شود. رنج‌های هم‌پوشان پذیرفته نمی‌شوند. اگر سرویسی انتخاب کنید، این سابنت به همان سرویس مشتری اختصاص می‌یابد.</p>
     <div class="form-actions"><button type="submit">افزودن رنج</button></div>
   </form>
+  <script type="application/json" id="customer-services">{{ customer_services|tojson }}</script>
 </section>
 {% endif %}
 
 <form class="filters" method="get" action="/ip-manager">
-  <input type="text" name="q" value="{{ q }}" placeholder="جستجو: رنج، شبکه، مشتری، توضیح…">
+  <select name="group">
+    <option value="" {% if not group_filter %}selected{% endif %}>همهٔ گروه‌ها</option>
+    <option value="none" {% if group_filter == 'none' %}selected{% endif %}>بدون گروه</option>
+    {% for g in group_options %}
+    <option value="{{ g.id }}" {% if group_filter == g.id|string %}selected{% endif %}>{{ g.name }}</option>
+    {% endfor %}
+  </select>
+  <input type="text" name="q" value="{{ q }}" placeholder="جستجو: رنج، شبکه، گروه، مشتری، سرویس، توضیح…">
   <button type="submit">جستجو</button>
-  {% if q %}<a class="btn-ghost" href="/ip-manager">حذف جستجو</a>{% endif %}
+  {% if q or group_filter %}<a class="btn-ghost" href="/ip-manager">حذف فیلترها</a>{% endif %}
 </form>
 
+{% if sections %}
+  {% for sec in sections %}
+  <section class="panel">
+    <div class="panel-head">
+      <h2>
+        {% if sec.group %}
+          گروه {{ sec.group.name }} ({{ sec.rows|length }} رنج)
+          {% if sec.group.description %}<span class="muted"> — {{ sec.group.description }}</span>{% endif %}
+        {% else %}
+          بدون گروه ({{ sec.rows|length }} رنج)
+        {% endif %}
+      </h2>
+    </div>
+    {% if sec.rows %}
+    <table>
+      <thead>
+        <tr><th>رنج (CIDR)</th><th>شبکه</th><th>برادکست</th><th>قابل استفاده</th><th>اختصاص‌یافته</th><th>آزاد</th><th>مشتری</th><th>سرویس</th><th>توضیح</th><th></th></tr>
+      </thead>
+      <tbody>
+      {% for row in sec.rows %}
+      {% set r = row.range %}
+      {% set s = row.stats %}
+        <tr>
+          <td><a href="/ip-manager/ranges/{{ r.id }}"><code>{{ r.cidr }}</code></a></td>
+          <td>{{ s.network }}</td>
+          <td>{{ s.broadcast }}</td>
+          <td>{{ s.usable }}</td>
+          <td>{{ s.assigned }}</td>
+          <td>{{ s.free }}</td>
+          <td>{% if r.customer %}{% if perms.get('customers') %}<a href="{{ cust_base }}/{{ r.customer_id }}">{{ r.customer.code }} — {{ r.customer.display_name }}</a>{% else %}{{ r.customer.code }} — {{ r.customer.display_name }}{% endif %}{% else %}—{% endif %}</td>
+          <td>{% if r.service %}{% if perms.get('services') %}<a href="{{ svc_base }}/{{ r.service_id }}"><code>{{ r.service.code }}</code></a>{% else %}<code>{{ r.service.code }}</code>{% endif %}{% else %}—{% endif %}</td>
+          <td>{{ r.notes or '—' }}</td>
+          <td class="actions"><a href="/ip-manager/ranges/{{ r.id }}">مشاهده IPها</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">در این گروه هنوز رنجی ثبت نشده است.</p>
+    {% endif %}
+  </section>
+  {% endfor %}
+{% else %}
 <section class="panel">
-  <h2>رنج‌های IP ({{ rows|length }})</h2>
-  {% if rows %}
-  <table>
-    <thead>
-      <tr><th>رنج (CIDR)</th><th>شبکه</th><th>برادکست</th><th>قابل استفاده</th><th>اختصاص‌یافته</th><th>آزاد</th><th>مالک رنج</th><th>توضیح</th><th></th></tr>
-    </thead>
-    <tbody>
-    {% for row in rows %}
-    {% set r = row.range %}
-    {% set s = row.stats %}
-      <tr>
-        <td><a href="/ip-manager/ranges/{{ r.id }}"><code>{{ r.cidr }}</code></a></td>
-        <td>{{ s.network }}</td>
-        <td>{{ s.broadcast }}</td>
-        <td>{{ s.usable }}</td>
-        <td>{{ s.assigned }}</td>
-        <td>{{ s.free }}</td>
-        <td>{% if r.customer %}{{ r.customer.code }} — {{ r.customer.display_name }}{% else %}—{% endif %}</td>
-        <td>{{ r.notes or '—' }}</td>
-        <td class="actions"><a href="/ip-manager/ranges/{{ r.id }}">مشاهده IPها</a></td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
+  <h2>رنج‌های IP</h2>
   <p class="empty">هنوز رنجی ثبت نشده است.</p>
-  {% endif %}
 </section>
+{% endif %}
 <script src="/static/ip_manager.js"></script>
 {% endblock %}

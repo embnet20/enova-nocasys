@@ -89,24 +89,41 @@
       </strong>
     </div>
   </div>
-  {% if customer_ip_assignments %}
-  <table>
-    <thead><tr><th>IP</th><th>نقش</th><th>سرویس</th><th>رنج</th><th>توضیح</th><th></th></tr></thead>
-    <tbody>
-    {% for a in customer_ip_assignments %}
-      <tr>
-        <td><code>{{ a.ip }}</code></td>
-        <td><span class="chip">{{ a.role_label }}</span></td>
-        <td>{% if a.service %}{% if perms.get('services') %}<a href="{{ svc_base }}/{{ a.service_id }}"><code>{{ a.service.code }}</code></a>{% else %}<code>{{ a.service.code }}</code>{% endif %}{% else %}—{% endif %}</td>
-        <td>{% if a.range %}<a href="/ip-manager/ranges/{{ a.range_id }}?q={{ a.ip }}"><code>{{ a.range.cidr }}</code></a>{% else %}—{% endif %}</td>
-        <td>{{ a.note or '—' }}</td>
-        <td class="actions"><a href="/ip-manager/ranges/{{ a.range_id }}?q={{ a.ip }}">مشاهده در رنج</a></td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
+  {% if customer_service_ips %}
+  {% for item in customer_service_ips %}
+  <div class="group-box" style="margin-bottom: 14px;">
+    <h3 style="margin: 0 0 8px;">
+      سرویس
+      {% if perms.get('services') %}<a href="{{ svc_base }}/{{ item.service.id }}"><code>{{ item.service.code }}</code></a>{% else %}<code>{{ item.service.code }}</code>{% endif %}
+      {% if item.service.service_type %}<span class="muted"> — {{ item.service.service_type }}</span>{% endif %}
+      <span class="muted"> ({{ item.ranges|length }} سابنت، {{ item.assignments|length }} IP)</span>
+    </h3>
+    {% if item.ranges %}
+    <div style="margin-bottom: 8px;">
+      <span class="muted">سابنت‌های اختصاص‌یافته:</span>
+      {% for r in item.ranges %}<a class="chip" href="/ip-manager/ranges/{{ r.id }}"><code>{{ r.cidr }}</code>{% if r.group %} · {{ r.group.name }}{% endif %}</a>{% endfor %}
+    </div>
+    {% endif %}
+    {% if item.assignments %}
+    <table>
+      <thead><tr><th>IP</th><th>نقش</th><th>رنج</th><th>توضیح</th><th></th></tr></thead>
+      <tbody>
+      {% for a in item.assignments %}
+        <tr>
+          <td><code>{{ a.ip }}</code></td>
+          <td><span class="chip">{{ a.role_label }}</span></td>
+          <td>{% if a.range %}<a href="/ip-manager/ranges/{{ a.range_id }}?q={{ a.ip }}"><code>{{ a.range.cidr }}</code></a>{% else %}—{% endif %}</td>
+          <td>{{ a.note or '—' }}</td>
+          <td class="actions"><a href="/ip-manager/ranges/{{ a.range_id }}?q={{ a.ip }}">مشاهده در رنج</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+  {% endfor %}
   {% else %}
-  <p class="empty">هنوز IPی از رنج‌ها به سرویس‌های این مشتری اختصاص داده نشده است.</p>
+  <p class="empty">هنوز سابنت یا IPی از رنج‌ها به سرویس‌های این مشتری اختصاص داده نشده است.</p>
   {% endif %}
   {% endif %}
 </section>

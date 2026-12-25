@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..core import ip_manager, permissions
 from ..database import get_db
-from ..models import Customer, Employee, IPAssignment, IPRange
+from ..models import Customer, Employee, IPAssignment, IPGroup, IPRange
 from .common import require_permission, templates
 
 router = APIRouter()
@@ -42,12 +42,14 @@ def _range_redirect(rid: int, error: str = "", saved: str = "") -> RedirectRespo
 async def ip_range_list(
     request: Request,
     q: str = "",
+    group: str = "",
     saved: str = "",
     error: str = "",
     db: Session = Depends(get_db),
     user: Employee = Depends(require_permission("ip_manager", "read")),
 ):
-    ranges = ip_manager.search_ranges(db, q)
+    group = (group or "").strip()
+    ranges = ip_manager.search_ranges(db, q, group)
     rows = [
         {"range": row, "stats": ip_manager.range_summary(db, row)} for row in ranges
     ]
@@ -63,14 +65,69 @@ async def ip_range_list(
         {
             "request": request,
             "rows": rows,
+            "sections": ip_manager.grouped_ranges(db, q, group),
+            "groups": ip_manager.list_groups(db),
+            "group_options": ip_manager.group_options(db),
+            "group_filter": group,
             "totals": totals,
             "q": q,
             "customers": _customers(db) if can_write else [],
+            "customer_services": ip_manager.customer_services_payload(db)
+            if can_write
+            else {},
             "can_write": can_write,
             "saved": saved,
             "error": error,
         },
     )
+
+
+@router.post("/ip-manager/groups")
+async def ip_group_create(
+    name: str = Form(""),
+    description: str = Form(""),
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_permission("ip_manager", "write")),
+):
+    try:
+        ip_manager.create_group(db, name, description)
+    except ValueError as exc:
+        return _redirect("/ip-manager", error=str(exc))
+    return _redirect("/ip-manager", saved="1")
+
+
+@router.post("/ip-manager/groups/{gid}")
+async def ip_group_update(
+    gid: int,
+    name: str = Form(""),
+    description: str = Form(""),
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_permission("ip_manager", "write")),
+):
+    group = db.get(IPGroup, gid)
+    if group is None:
+        raise HTTPException(404)
+    try:
+        ip_manager.update_group(db, group, name, description)
+    except ValueError as exc:
+        return _redirect("/ip-manager", error=str(exc))
+    return _redirect(f"/ip-manager?group={gid}", saved="1")
+
+
+@router.post("/ip-manager/groups/{gid}/delete")
+async def ip_group_delete(
+    gid: int,
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_permission("ip_manager", "write")),
+):
+    group = db.get(IPGroup, gid)
+    if group is None:
+        raise HTTPException(404)
+    try:
+        ip_manager.delete_group(db, group)
+    except ValueError as exc:
+        return _redirect(f"/ip-manager?group={gid}", error=str(exc))
+    return _redirect("/ip-manager", saved="1")
 
 
 @router.post("/ip-manager/ranges")
@@ -86,6 +143,8 @@ async def ip_range_create(
             str(form.get("ranges", "")),
             customer_id=_to_int(form.get("customer_id")),
             notes=str(form.get("notes", "")),
+            group_id=_to_int(form.get("group_id")),
+            service_id=_to_int(form.get("service_id")),
         )
     except ValueError as exc:
         return _redirect("/ip-manager", error=str(exc))
@@ -124,6 +183,7 @@ async def ip_range_detail(
             "status_filter": status,
             "q": q,
             "customers": _customers(db) if can_write else [],
+            "group_options": ip_manager.group_options(db) if can_write else [],
             "customer_services": ip_manager.customer_services_payload(db)
             if can_write
             else {},
@@ -140,6 +200,8 @@ async def ip_range_update(
     rid: int,
     customer_id: int = Form(0),
     notes: str = Form(""),
+    group_id: int = Form(0),
+    service_id: int = Form(0),
     db: Session = Depends(get_db),
     user: Employee = Depends(require_permission("ip_manager", "write")),
 ):
@@ -147,7 +209,14 @@ async def ip_range_update(
     if row is None:
         raise HTTPException(404)
     try:
-        ip_manager.update_range(db, row, customer_id=customer_id, notes=notes)
+        ip_manager.update_range(
+            db,
+            row,
+            customer_id=customer_id,
+            notes=notes,
+            group_id=group_id,
+            service_id=service_id,
+        )
     except ValueError as exc:
         return _range_redirect(rid, error=str(exc))
     return _range_redirect(rid, saved="1")

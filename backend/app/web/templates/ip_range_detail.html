@@ -23,22 +23,40 @@
     <div><span>IP قابل استفاده</span><strong>{{ stats.usable }}</strong></div>
     <div><span>اختصاص‌یافته</span><strong>{{ stats.assigned }}</strong></div>
     <div><span>آزاد</span><strong>{{ stats.free }}</strong></div>
-    <div><span>مالک رنج</span><strong>{% if range_row.customer %}<a href="{{ cust_base }}/{{ range_row.customer_id }}">{{ range_row.customer.code }} — {{ range_row.customer.display_name }}</a>{% else %}—{% endif %}</strong></div>
+    <div><span>گروه IP</span><strong>{% if range_row.group %}<a href="/ip-manager?group={{ range_row.group_id }}">{{ range_row.group.name }}</a>{% else %}—{% endif %}</strong></div>
+    <div><span>مالک رنج (مشتری)</span><strong>{% if range_row.customer %}<a href="{{ cust_base }}/{{ range_row.customer_id }}">{{ range_row.customer.code }} — {{ range_row.customer.display_name }}</a>{% else %}—{% endif %}</strong></div>
+    <div><span>سرویس اختصاص‌یافته</span><strong>{% if range_row.service %}<a href="{{ svc_base }}/{{ range_row.service_id }}"><code>{{ range_row.service.code }}</code></a>{% else %}—{% endif %}</strong></div>
     <div><span>توضیح</span><strong>{{ range_row.notes or '—' }}</strong></div>
     <div><span>تاریخ ثبت</span><strong>{{ range_row.created_at|jalali_datetime }}</strong></div>
   </div>
   {% if can_write %}
   <details class="group-box" style="margin-top: 14px;">
-    <summary><strong>ویرایش مالک رنج و توضیح</strong></summary>
+    <summary><strong>ویرایش گروه، مالک رنج، سابنت سرویس و توضیح</strong></summary>
     <form method="post" action="/ip-manager/ranges/{{ range_row.id }}" class="form">
       <div class="form-grid">
-        <label class="field">مالک رنج (اختیاری)
+        <label class="field">گروه IP
+          <select name="group_id" id="owner-group">
+            <option value="">— بدون گروه —</option>
+            {% for g in group_options %}
+            <option value="{{ g.id }}" {% if range_row.group_id == g.id %}selected{% endif %}>{{ g.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="field">مالک رنج (مشتری، اختیاری)
           <input type="text" placeholder="جستجوی مشتری…" data-customer-search="owner-customer">
           <select name="customer_id" id="owner-customer">
             <option value="">— بدون مشتری —</option>
             {% for c in customers %}
             <option value="{{ c.id }}" {% if range_row.customer_id == c.id %}selected{% endif %}>{{ c.code }} — {{ c.display_name }}</option>
             {% endfor %}
+          </select>
+        </label>
+        <label class="field">اختصاص این سابنت به سرویس مشتری (اختیاری)
+          <select name="service_id" id="owner-service" data-services-map="customer-services" data-customer-select="owner-customer">
+            <option value="">— بدون سرویس —</option>
+            {% if range_row.service %}
+            <option value="{{ range_row.service_id }}" selected>{{ range_row.service.code }}</option>
+            {% endif %}
           </select>
         </label>
         <label class="field">توضیح

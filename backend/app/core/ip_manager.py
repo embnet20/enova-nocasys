@@ -1,16 +1,17 @@
-"""مدیریت IP — رنج‌های /24، محاسبه خودکار سابنت/CIDR و اختصاص IP به مشتری و سرویس."""
+"""مدیریت IP — گروه‌ها، رنج‌های /24، محاسبه خودکار سابنت/CIDR و اختصاص IP به مشتری و سرویس."""
 from __future__ import annotations
 
 import ipaddress
 import math
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from ..models import (
     IP_ROLE_LABELS,
     Customer,
     IPAssignment,
+    IPGroup,
     IPRange,
     Service,
 )
@@ -84,15 +85,111 @@ def _ip_sort_key(ip: str) -> int:
 
 
 # ---------------------------------------------------------------------------
-# رنج‌ها
+# گروه‌های IP
 # ---------------------------------------------------------------------------
-def create_ranges(
-    db: Session, text: str, customer_id: int = 0, notes: str = ""
-) -> list[IPRange]:
-    nets = parse_networks(text)
+def _clean_group_name(db: Session, name: str, exclude_id: int | None = None) -> str:
+    name = clean(name)
+    if not name:
+        raise ValueError("نام گروه الزامی است")
+    if len(name) > 150:
+        raise ValueError("نام گروه حداکثر ۱۵۰ کاراکتر است")
+    query = db.query(IPGroup).filter(IPGroup.name == name)
+    if exclude_id is not None:
+        query = query.filter(IPGroup.id != exclude_id)
+    if query.first():
+        raise ValueError("گروهی با این نام قبلاً ثبت شده است")
+    return name
+
+
+def create_group(db: Session, name: str, description: str = "") -> IPGroup:
+    group = IPGroup(
+        name=_clean_group_name(db, name),
+        description=clean(description),
+    )
+    db.add(group)
+    db.commit()
+    db.refresh(group)
+    return group
+
+
+def update_group(
+    db: Session, group: IPGroup, name: str, description: str = ""
+) -> IPGroup:
+    group.name = _clean_group_name(db, name, exclude_id=group.id)
+    group.description = clean(description)
+    db.commit()
+    db.refresh(group)
+    return group
+
+
+def delete_group(db: Session, group: IPGroup) -> None:
+    count = db.query(IPRange).filter(IPRange.group_id == group.id).count()
+    if count:
+        raise ValueError(
+            "این گروه دارای رنج است؛ ابتدا رنج‌ها را به گروه دیگری منتقل یا حذف کنید"
+        )
+    db.delete(group)
+    db.commit()
+
+
+def list_groups(db: Session) -> list[dict]:
+    groups = db.query(IPGroup).order_by(IPGroup.name).all()
+    counts = dict(
+        db.query(IPRange.group_id, func.count(IPRange.id))
+        .filter(IPRange.group_id.isnot(None))
+        .group_by(IPRange.group_id)
+        .all()
+    )
+    return [
+        {"group": group, "range_count": counts.get(group.id, 0)}
+        for group in groups
+    ]
+
+
+def group_options(db: Session) -> list[IPGroup]:
+    return db.query(IPGroup).order_by(IPGroup.name).all()
+
+
+def _get_group(db: Session, group_id: int = 0) -> IPGroup | None:
+    if not group_id:
+        return None
+    group = db.get(IPGroup, group_id)
+    if group is None:
+        raise ValueError("گروه انتخاب‌شده معتبر نیست")
+    return group
+
+
+def _resolve_owner(
+    db: Session, customer_id: int = 0, service_id: int = 0
+) -> tuple[Customer | None, Service | None]:
+    """مشتری و سرویس مالک رنج؛ اگر سرویس داده شود مشتری از آن مشخص می‌شود."""
+    service = db.get(Service, service_id) if service_id else None
+    if service_id and service is None:
+        raise ValueError("سرویس انتخاب‌شده معتبر نیست")
     customer = db.get(Customer, customer_id) if customer_id else None
     if customer_id and customer is None:
         raise ValueError("مشتری انتخاب‌شده معتبر نیست")
+    if service is not None:
+        if customer is not None and service.customer_id != customer.id:
+            raise ValueError("سرویس انتخاب‌شده متعلق به این مشتری نیست")
+        customer = service.customer or db.get(Customer, service.customer_id)
+    return customer, service
+
+
+# ---------------------------------------------------------------------------
+# رنج‌ها
+# ---------------------------------------------------------------------------
+def create_ranges(
+    db: Session,
+    text: str,
+    customer_id: int = 0,
+    notes: str = "",
+    group_id: int = 0,
+    service_id: int = 0,
+) -> list[IPRange]:
+    nets = parse_networks(text)
+    group = _get_group(db, group_id)
+    customer, service = _resolve_owner(db, customer_id, service_id)
 
     for row in db.query(IPRange).all():
         existing = _network_of(row)
@@ -109,7 +206,9 @@ def create_ranges(
             network=str(net.network_address),
             broadcast=str(net.broadcast_address),
             prefix=net.prefixlen,
+            group_id=group.id if group else None,
             customer_id=customer.id if customer else None,
+            service_id=service.id if service else None,
             notes=clean(notes),
         )
         db.add(row)
@@ -121,12 +220,18 @@ def create_ranges(
 
 
 def update_range(
-    db: Session, row: IPRange, customer_id: int = 0, notes: str = ""
+    db: Session,
+    row: IPRange,
+    customer_id: int = 0,
+    notes: str = "",
+    group_id: int = 0,
+    service_id: int = 0,
 ) -> IPRange:
-    customer = db.get(Customer, customer_id) if customer_id else None
-    if customer_id and customer is None:
-        raise ValueError("مشتری انتخاب‌شده معتبر نیست")
+    group = _get_group(db, group_id)
+    customer, service = _resolve_owner(db, customer_id, service_id)
+    row.group_id = group.id if group else None
     row.customer_id = customer.id if customer else None
+    row.service_id = service.id if service else None
     row.notes = clean(notes)
     db.commit()
     db.refresh(row)
@@ -161,8 +266,14 @@ def range_summary(db: Session, row: IPRange) -> dict:
     }
 
 
-def search_ranges(db: Session, q: str = "") -> list[IPRange]:
-    query = db.query(IPRange)
+def search_ranges(
+    db: Session, q: str = "", group_filter: str = ""
+) -> list[IPRange]:
+    query = db.query(IPRange).options(
+        joinedload(IPRange.group),
+        joinedload(IPRange.customer),
+        joinedload(IPRange.service),
+    )
     q = clean(q)
     if q:
         like = f"%{q}%"
@@ -175,11 +286,50 @@ def search_ranges(db: Session, q: str = "") -> list[IPRange]:
                 IPRange.customer.has(Customer.company_name.ilike(like)),
                 IPRange.customer.has(Customer.full_name.ilike(like)),
                 IPRange.customer.has(Customer.alias.ilike(like)),
+                IPRange.group.has(IPGroup.name.ilike(like)),
+                IPRange.service.has(Service.code.ilike(like)),
             )
         )
+    group_filter = clean(str(group_filter or ""))
+    if group_filter == "none":
+        query = query.filter(IPRange.group_id.is_(None))
+    elif group_filter.isdigit():
+        query = query.filter(IPRange.group_id == int(group_filter))
     rows = query.all()
     rows.sort(key=lambda row: int(_network_of(row).network_address))
     return rows
+
+
+def _stat_rows(db: Session, ranges: list[IPRange]) -> list[dict]:
+    return [
+        {"range": row, "stats": range_summary(db, row)} for row in ranges
+    ]
+
+
+def grouped_ranges(
+    db: Session, q: str = "", group_filter: str = ""
+) -> list[dict]:
+    """رنج‌ها گروه‌بندی‌شده بر اساس گروه IP، همراه با بخش «بدون گروه»."""
+    ranges = search_ranges(db, q, group_filter)
+    by_group: dict = {}
+    for row in ranges:
+        by_group.setdefault(row.group_id, []).append(row)
+    group_filter = clean(str(group_filter or ""))
+    sections: list[dict] = []
+    for group in db.query(IPGroup).order_by(IPGroup.name).all():
+        if group_filter == "none":
+            continue
+        if group_filter.isdigit() and str(group.id) != group_filter:
+            continue
+        items = by_group.get(group.id, [])
+        if not items and not (q or group_filter):
+            continue
+        sections.append({"group": group, "rows": _stat_rows(db, items)})
+    if group_filter in ("", "none"):
+        ungrouped = by_group.get(None, [])
+        if ungrouped or group_filter == "none" or (not q and not sections):
+            sections.append({"group": None, "rows": _stat_rows(db, ungrouped)})
+    return sections
 
 
 # ---------------------------------------------------------------------------
@@ -347,10 +497,55 @@ def delete_assignment(db: Session, assignment: IPAssignment) -> None:
 # ---------------------------------------------------------------------------
 def customer_ranges(db: Session, customer_id: int) -> list[IPRange]:
     rows = (
-        db.query(IPRange).filter(IPRange.customer_id == customer_id).all()
+        db.query(IPRange)
+        .options(joinedload(IPRange.group), joinedload(IPRange.service))
+        .filter(
+            or_(
+                IPRange.customer_id == customer_id,
+                IPRange.service.has(Service.customer_id == customer_id),
+            )
+        )
+        .all()
     )
     rows.sort(key=lambda row: int(_network_of(row).network_address))
     return rows
+
+
+def service_ranges(db: Session, service_id: int) -> list[IPRange]:
+    rows = (
+        db.query(IPRange)
+        .options(joinedload(IPRange.group))
+        .filter(IPRange.service_id == service_id)
+        .all()
+    )
+    rows.sort(key=lambda row: int(_network_of(row).network_address))
+    return rows
+
+
+def customer_service_ip_map(
+    db: Session, customer_id: int, services: list[Service]
+) -> list[dict]:
+    """برای هر سرویس مشتری: سابنت‌ها و IPهای اختصاص‌یافته به همان سرویس."""
+    ranges_by_service: dict[int, list[IPRange]] = {}
+    for row in customer_ranges(db, customer_id):
+        if row.service_id:
+            ranges_by_service.setdefault(row.service_id, []).append(row)
+    assigns_by_service: dict[int, list[IPAssignment]] = {}
+    for item in customer_assignments(db, customer_id):
+        assigns_by_service.setdefault(item.service_id, []).append(item)
+    result: list[dict] = []
+    for service in services:
+        svc_ranges = ranges_by_service.get(service.id, [])
+        svc_assigns = assigns_by_service.get(service.id, [])
+        if svc_ranges or svc_assigns:
+            result.append(
+                {
+                    "service": service,
+                    "ranges": svc_ranges,
+                    "assignments": svc_assigns,
+                }
+            )
+    return result
 
 
 def customer_assignments(db: Session, customer_id: int) -> list[IPAssignment]:
@@ -361,7 +556,12 @@ def customer_assignments(db: Session, customer_id: int) -> list[IPAssignment]:
             joinedload(IPAssignment.service),
         )
         .join(Service, IPAssignment.service_id == Service.id)
-        .filter(Service.customer_id == customer_id)
+        .filter(
+            or_(
+                Service.customer_id == customer_id,
+                IPAssignment.customer_id == customer_id,
+            )
+        )
         .all()
     )
     rows.sort(key=lambda item: (_ip_sort_key(item.ip), item.id))

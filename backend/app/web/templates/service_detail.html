@@ -63,12 +63,24 @@
 
 <section class="panel">
   <div class="panel-head">
-    <h2>IPهای اختصاص‌یافته به این سرویس ({{ service_ip_assignments|length }})</h2>
+    <h2>سابنت‌ها و IPهای اختصاص‌یافته به این سرویس ({{ service_ip_ranges|length }} سابنت، {{ service_ip_assignments|length }} IP)</h2>
     {% if perms.get('ip_manager') %}<a class="btn-ghost" href="/ip-manager">مدیریت IP</a>{% endif %}
   </div>
   {% if not can_view_ips %}
   <p class="muted">شما دسترسی مشاهدهٔ مدیریت IP را ندارید.</p>
-  {% elif service_ip_assignments %}
+  {% else %}
+  {% if service_ip_ranges %}
+  <div class="detail-grid" style="margin-bottom: 12px;">
+    <div class="wide"><span>سابنت‌های اختصاص‌یافته به این سرویس</span>
+      <strong>
+        {% for r in service_ip_ranges %}
+        <a class="chip" href="/ip-manager/ranges/{{ r.id }}"><code>{{ r.cidr }}</code>{% if r.group %} · {{ r.group.name }}{% endif %}</a>
+        {% endfor %}
+      </strong>
+    </div>
+  </div>
+  {% endif %}
+  {% if service_ip_assignments %}
   <table>
     <thead><tr><th>IP</th><th>نقش</th><th>رنج</th><th>توضیح</th><th></th></tr></thead>
     <tbody>
@@ -85,6 +97,7 @@
   </table>
   {% else %}
   <p class="empty">هنوز IPی به این سرویس اختصاص داده نشده است.</p>
+  {% endif %}
   {% endif %}
 </section>
 

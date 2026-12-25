@@ -114,6 +114,12 @@ def _ensure_columns(conn) -> None:
         columns = {column["name"] for column in inspector.get_columns("employees")}
         if "group_id" not in columns:
             conn.execute(text("ALTER TABLE employees ADD COLUMN group_id INTEGER"))
+    if "ip_ranges" in tables:
+        columns = {column["name"] for column in inspector.get_columns("ip_ranges")}
+        if "group_id" not in columns:
+            conn.execute(text("ALTER TABLE ip_ranges ADD COLUMN group_id INTEGER"))
+        if "service_id" not in columns:
+            conn.execute(text("ALTER TABLE ip_ranges ADD COLUMN service_id INTEGER"))
 
 
 def init_db() -> None:

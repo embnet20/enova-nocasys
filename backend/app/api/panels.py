@@ -205,6 +205,11 @@ async def admin_customer_detail(
             "customer_ip_assignments": ip_manager.customer_assignments(db, customer.id)
             if can_view_ips
             else [],
+            "customer_service_ips": ip_manager.customer_service_ip_map(
+                db, customer.id, customer.services
+            )
+            if can_view_ips
+            else [],
             "can_view_ips": can_view_ips,
             "saved": saved,
             "can_edit": True,
@@ -526,6 +531,9 @@ async def admin_service_detail(
     service_ip_assignments = (
         ip_manager.service_assignments(db, service.id) if can_view_ips else []
     )
+    service_ip_ranges = (
+        ip_manager.service_ranges(db, service.id) if can_view_ips else []
+    )
     return templates.TemplateResponse(
         "service_detail.html",
         {
@@ -534,6 +542,7 @@ async def admin_service_detail(
             "support_tickets": support_tickets,
             "can_view_support": can_view_support,
             "service_ip_assignments": service_ip_assignments,
+            "service_ip_ranges": service_ip_ranges,
             "can_view_ips": can_view_ips,
             "saved": saved,
             "can_edit": True,
@@ -822,6 +831,11 @@ async def agent_customer_detail(
             "customer_ip_assignments": ip_manager.customer_assignments(db, customer.id)
             if can_view_ips
             else [],
+            "customer_service_ips": ip_manager.customer_service_ip_map(
+                db, customer.id, customer.services
+            )
+            if can_view_ips
+            else [],
             "can_view_ips": can_view_ips,
             "saved": saved,
             "can_edit": permissions.has_permission(user, "customers", "write"),
@@ -876,6 +890,9 @@ async def agent_service_detail(
     service_ip_assignments = (
         ip_manager.service_assignments(db, service.id) if can_view_ips else []
     )
+    service_ip_ranges = (
+        ip_manager.service_ranges(db, service.id) if can_view_ips else []
+    )
     return templates.TemplateResponse(
         "service_detail.html",
         {
@@ -884,6 +901,7 @@ async def agent_service_detail(
             "support_tickets": support_tickets,
             "can_view_support": can_view_support,
             "service_ip_assignments": service_ip_assignments,
+            "service_ip_ranges": service_ip_ranges,
             "can_view_ips": can_view_ips,
             "saved": saved,
             "can_edit": permissions.has_permission(user, "services", "write"),

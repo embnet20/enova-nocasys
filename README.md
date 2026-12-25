@@ -111,16 +111,20 @@ Radio Station Model، AP مالکیت، Station مالکیت، آدرس، شما
 - `support_checks`: هر بار بررسی مانیتورینگ برای یک درخواست — موفقیت خواندن PRTG،
   تحلیل مدل/قاعده‌محور، عکس لحظه‌ای وضعیت سنسورها (JSON) و زمان بررسی.
 
-### مدیریت IP (`ip_ranges`، `ip_assignments`)
+### مدیریت IP (`ip_groups`، `ip_ranges`، `ip_assignments`)
 
+- `ip_groups`: گروه رنج‌های IP (نام یکتا و توضیح). رنج‌ها داخل گروه دسته‌بندی و در صفحهٔ
+  مدیریت IP گروه‌بندی‌شده نمایش داده می‌شوند. گروه دارای رنج قابل حذف نیست.
 - `ip_ranges`: هر رنج IPv4 (پیش‌فرض `/24`) با `cidr` یکتا، شبکه، برادکست، پیشوند،
-  مالک رنج (مشتری، اختیاری) و توضیح. شبکه، برادکست، ماسک و تعداد IPها خودکار محاسبه می‌شوند و
-  رنج هم‌پوشان پذیرفته نمی‌شود.
+  گروه (اختیاری)، مالک رنج (مشتری، اختیاری)، سرویس مشتری برای اختصاص سابنت (اختیاری) و توضیح.
+  شبکه، برادکست، ماسک و تعداد IPها خودکار محاسبه می‌شوند و رنج هم‌پوشان پذیرفته نمی‌شود.
+  ستون‌های `group_id` و `service_id` در استارتاپ به جدول موجود اضافه می‌شوند.
 - `ip_assignments`: هر IP از رنج با نقش (`ap`، `station`، `router`، `switch`، `server`،
   `camera`، `other`) به یک مشتری و سرویس همان مشتری اختصاص می‌یابد. IPهای رنج در صفحهٔ رنج
   به‌صورت آزاد (Free) و اختصاص‌یافته نمایش داده می‌شوند و هر IP آزاد قابل انتخاب و اختصاص است.
-- در صفحهٔ مشتری، رنج‌های مالکیت مشتری و IPهای اختصاص‌یافته به سرویس‌های او و در صفحهٔ سرویس،
-  IPهای اختصاص‌یافته به همان سرویس با نقش و توضیح نمایش داده می‌شوند.
+- در صفحهٔ مشتری، سابنت‌ها و IPهای اختصاص‌یافته برای هر سرویس جداگانه با لینک به رنج و سرویس
+  نمایش داده می‌شوند؛ در صفحهٔ سرویس هم سابنت‌ها و IPهای همان سرویس با نقش و توضیح دیده می‌شوند.
+- فرم‌های افزودن/ویرایش رنج و اختصاص IP با جستجوی مشتری، سرویس‌های همان مشتری را پویا نشان می‌دهند.
 
 ### کارمندان و گفتگو (`employees`، `chat_messages`)
 
@@ -160,7 +164,7 @@ Radio Station Model، AP مالکیت، Station مالکیت، آدرس، شما
 - `/admin/services`، `/admin/services/new`، `/admin/services/{id}`، `/admin/services/{id}/edit`
 - `/agent`، `/agent/customers`، `/agent/services`، `/agent/pop-sites`، `/agent/chat`
 - `/support`، `/support/new`، `/support/{id}` (POST: `/support`، `/support/{id}/check`، `/support/{id}/resolve`)
-- `/ip-manager`، `/ip-manager/ranges/{id}` (POST: `/ip-manager/ranges`، `/ip-manager/ranges/{id}`، `/ip-manager/ranges/{id}/assign`، `/ip-manager/assignments/{id}/role`، `/ip-manager/assignments/{id}/delete`)
+- `/ip-manager` (فیلتر `group` و `q`)، `/ip-manager/ranges/{id}` (POST: `/ip-manager/groups`، `/ip-manager/groups/{id}`، `/ip-manager/groups/{id}/delete`، `/ip-manager/ranges`، `/ip-manager/ranges/{id}`، `/ip-manager/ranges/{id}/assign`، `/ip-manager/assignments/{id}/role`، `/ip-manager/assignments/{id}/delete`)
 - `/api/telegram/webhook/{secret}` (POST)
 
 ---
