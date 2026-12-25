@@ -69,9 +69,8 @@
   {% if not can_view_ips %}
   <p class="muted">شما دسترسی مشاهدهٔ مدیریت IP را ندارید.</p>
   {% else %}
-  {% if service_ip_ranges or service_ip_subnets %}
+  {% if service_ip_ranges %}
   <div class="detail-grid" style="margin-bottom: 12px;">
-    {% if service_ip_ranges %}
     <div class="wide"><span>رنج‌های اختصاص‌یافته به این سرویس</span>
       <strong>
         {% for r in service_ip_ranges %}
@@ -79,27 +78,44 @@
         {% endfor %}
       </strong>
     </div>
-    {% endif %}
-    {% if service_ip_subnets %}
-    <div class="wide"><span>سابنت‌های اختصاص‌یافته به این سرویس</span>
-      <strong>
-        {% for s in service_ip_subnets %}
-        <a class="chip" href="/ip-manager/ranges/{{ s.range_id }}?q={{ s.cidr|urlencode }}"><code>{{ s.cidr }}</code>{% if s.range %} · {{ s.range.cidr }}{% endif %}</a>
-        {% endfor %}
-      </strong>
-    </div>
-    {% endif %}
   </div>
   {% endif %}
-  {% if service_ip_assignments %}
+  {% if service_ip_subnets %}
+  <div style="margin-bottom: 12px;">
+    <span class="muted">سابنت‌های اختصاص‌یافته (برای دیدن IPها و توضیحات کلیک کنید):</span>
+    {% for s in service_ip_subnets %}
+    <details class="group-box" style="margin: 6px 0;">
+      <summary>
+        <code>{{ s.cidr }}</code> — {{ s.assignments|length }} IP
+        {% if s.range %} · رنج <code>{{ s.range.cidr }}</code>{% endif %}
+        {% if s.note %} · {{ s.note }}{% endif %}
+      </summary>
+      <table>
+        <thead><tr><th>IP</th><th>نقش</th><th>توضیح</th></tr></thead>
+        <tbody>
+        {% for a in s.assignments %}
+          <tr>
+            <td><code>{{ a.ip }}</code></td>
+            <td><span class="chip">{{ role_labels.get(a.role, a.role) if a.role else 'بدون نقش' }}</span></td>
+            <td>{{ a.note or '—' }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <div style="margin-top: 6px;"><a href="/ip-manager/ranges/{{ s.range_id }}?q={{ s.cidr|urlencode }}">مشاهده در رنج</a></div>
+    </details>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% set single_assigns = service_ip_assignments | selectattr('subnet_id', 'none') | list %}
+  {% if single_assigns %}
   <table>
-    <thead><tr><th>IP</th><th>نقش</th><th>سابنت</th><th>رنج</th><th>توضیح</th><th></th></tr></thead>
+    <thead><tr><th>IP</th><th>نقش</th><th>رنج</th><th>توضیح</th><th></th></tr></thead>
     <tbody>
-    {% for a in service_ip_assignments %}
+    {% for a in single_assigns %}
       <tr>
         <td><code>{{ a.ip }}</code></td>
         <td><span class="chip">{{ role_labels.get(a.role, a.role) if a.role else '—' }}</span></td>
-        <td>{% if a.subnet %}<code>{{ a.subnet.cidr }}</code>{% else %}—{% endif %}</td>
         <td>{% if a.range %}<a href="/ip-manager/ranges/{{ a.range_id }}?q={{ a.ip }}"><code>{{ a.range.cidr }}</code></a>{% else %}—{% endif %}</td>
         <td>{{ a.note or '—' }}</td>
         <td class="actions"><a href="/ip-manager/ranges/{{ a.range_id }}?q={{ a.ip }}">مشاهده در رنج</a></td>
@@ -107,7 +123,7 @@
     {% endfor %}
     </tbody>
   </table>
-  {% else %}
+  {% elif not service_ip_subnets %}
   <p class="empty">هنوز IPی به این سرویس اختصاص داده نشده است.</p>
   {% endif %}
   {% endif %}

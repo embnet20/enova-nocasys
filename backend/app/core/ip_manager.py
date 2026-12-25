@@ -64,8 +64,8 @@ def parse_network(value: str) -> ipaddress.IPv4Network:
         raise ValueError(f"رنج «{text}» معتبر نیست") from None
     if net.version != 4:
         raise ValueError("فقط رنج‌های IPv4 پشتیبانی می‌شوند")
-    if net.prefixlen < 16 or net.prefixlen > 30:
-        raise ValueError("پیشوند رنج باید بین /16 تا /30 باشد (مثلاً /24)")
+    if net.prefixlen < 16 or net.prefixlen > 32:
+        raise ValueError("پیشوند رنج باید بین /16 تا /32 باشد (مثلاً /24)")
     return net
 
 
@@ -364,7 +364,8 @@ def delete_range(db: Session, row: IPRange) -> None:
 
 def range_summary(db: Session, row: IPRange) -> dict:
     net = _network_of(row)
-    usable = max(0, net.num_addresses - 2)
+    # همهٔ آدرس‌های رنج (حتی آدرس اول با اکتت آخر 0 و آدرس آخر) قابل استفاده‌اند.
+    usable = net.num_addresses
     assignments = db.query(IPAssignment).filter(IPAssignment.range_id == row.id).all()
     assigned_ips = {item.ip for item in assignments}
     subnets = db.query(IPSubnet).filter(IPSubnet.range_id == row.id).all()
@@ -374,8 +375,10 @@ def range_summary(db: Session, row: IPRange) -> dict:
             sub = ipaddress.ip_network(sub_row.cidr, strict=False)
         except ValueError:
             continue
+        if sub.prefixlen > 30:
+            continue
         for addr in (sub.network_address, sub.broadcast_address):
-            if addr in net and addr not in (net.network_address, net.broadcast_address):
+            if addr in net:
                 reserved.add(str(addr))
     reserved -= assigned_ips
     occupied = len(assigned_ips) + len(reserved)
@@ -468,14 +471,17 @@ def normalize_subnet_prefix(row: IPRange, prefix) -> int:
         value = int(prefix)
     except (TypeError, ValueError):
         value = 29
-    if value <= net.prefixlen or value > 30:
-        value = 29 if 29 > net.prefixlen else net.prefixlen + 1
+    if value <= net.prefixlen or value > 32:
+        value = 29 if 29 > net.prefixlen else min(32, net.prefixlen + 1)
     return value
 
 
 def _subnet_usable_ips(sub: ipaddress.IPv4Network) -> list[str]:
-    if sub.num_addresses <= 2:
-        return []
+    # /32 یک IP و /31 هر دو IP را قابل استفاده دارد؛ در /30 و بزرگ‌تر شبکه و برادکست رزرو است.
+    if sub.prefixlen == 32:
+        return [str(sub.network_address)]
+    if sub.prefixlen == 31:
+        return [str(sub.network_address), str(sub.broadcast_address)]
     base = int(sub.network_address)
     return [
         str(ipaddress.IPv4Address(base + offset))
@@ -486,10 +492,10 @@ def _subnet_usable_ips(sub: ipaddress.IPv4Network) -> list[str]:
 def free_subnets(
     db: Session, row: IPRange, prefix=29, limit: int = 64
 ) -> list[dict]:
-    """سابنت‌های آزاد و هم‌تراز داخل رنج با پیشوند مشخص (پیش‌فرض /29)."""
+    """سابنت‌های آزاد و هم‌تراز داخل رنج با پیشوند مشخص (از /29 تا /32)."""
     net = _network_of(row)
     prefix = normalize_subnet_prefix(row, prefix)
-    if prefix <= net.prefixlen or prefix > 30:
+    if prefix <= net.prefixlen or prefix > 32:
         return []
     occupied_nets = [
         ipaddress.ip_network(item.cidr, strict=False)
@@ -503,12 +509,6 @@ def free_subnets(
     ]
     result: list[dict] = []
     for sub in net.subnets(new_prefix=prefix):
-        # سابنت نباید شامل آدرس شبکه یا برادکست خود رنج باشد
-        if (
-            sub.network_address == net.network_address
-            or sub.broadcast_address == net.broadcast_address
-        ):
-            continue
         if any(sub.overlaps(other) for other in occupied_nets):
             continue
         if any(addr in sub for addr in assigned_addrs):
@@ -544,6 +544,8 @@ def list_subnets(db: Session, row: IPRange) -> list[IPSubnet]:
         .all()
     )
     rows.sort(key=lambda item: int(ipaddress.ip_network(item.cidr, strict=False).network_address))
+    for item in rows:
+        item.assignments.sort(key=lambda a: (_ip_sort_key(a.ip), a.id))
     return rows
 
 
@@ -558,6 +560,8 @@ def service_subnets(db: Session, service_id: int) -> list[IPSubnet]:
         .all()
     )
     rows.sort(key=lambda item: int(ipaddress.ip_network(item.cidr, strict=False).network_address))
+    for item in rows:
+        item.assignments.sort(key=lambda a: (_ip_sort_key(a.ip), a.id))
     return rows
 
 
@@ -584,14 +588,12 @@ def allocate_subnet(
         ) from None
     if sub.version != 4:
         raise ValueError("فقط سابنت‌های IPv4 پشتیبانی می‌شوند")
-    if sub.prefixlen <= net.prefixlen or sub.prefixlen > 30:
+    if sub.prefixlen <= net.prefixlen or sub.prefixlen > 32:
         raise ValueError(
-            f"پیشوند سابنت باید کوچک‌تر از رنج /{net.prefixlen} و حداکثر /30 باشد"
+            f"پیشوند سابنت باید بزرگ‌تر از رنج /{net.prefixlen} و حداکثر /32 باشد"
         )
     if not sub.subnet_of(net):
         raise ValueError(f"سابنت {sub} داخل رنج {row.cidr} نیست")
-    if net.network_address in sub or net.broadcast_address in sub:
-        raise ValueError("سابنت نمی‌تواند شامل آدرس شبکه یا برادکست خود رنج باشد")
 
     for existing in db.query(IPSubnet).all():
         if ipaddress.ip_network(existing.cidr, strict=False).overlaps(sub):
@@ -664,9 +666,9 @@ def list_hosts(
     page: int = 1,
     per_page: int = PER_PAGE,
 ) -> dict:
-    """لیست IPهای قابل استفادهٔ رنج همراه با وضعیت آزاد/اختصاص‌یافته/رزرو سابنت."""
+    """لیست IPهای رنج؛ هر سابنت اختصاص‌یافته یک ردیف با IPهای زیرمجموعه دارد."""
     net = _network_of(row)
-    usable = max(0, net.num_addresses - 2)
+    total_addresses = net.num_addresses
     labels = role_label_map(db)
     assigned = {
         item.ip: item
@@ -680,55 +682,125 @@ def list_hosts(
         .filter(IPAssignment.range_id == row.id)
         .all()
     }
+    parsed_subnets: list[tuple[int, IPSubnet, ipaddress.IPv4Network]] = []
+    subnets = (
+        db.query(IPSubnet)
+        .options(
+            joinedload(IPSubnet.customer),
+            joinedload(IPSubnet.service),
+        )
+        .filter(IPSubnet.range_id == row.id)
+        .all()
+    )
+    for sub_row in subnets:
+        try:
+            sub_net = ipaddress.ip_network(sub_row.cidr, strict=False)
+        except ValueError:
+            continue
+        parsed_subnets.append((int(sub_net.network_address), sub_row, sub_net))
+    parsed_subnets.sort(key=lambda item: item[0])
+
     reserved: dict[str, IPSubnet] = {}
-    for sub_row in db.query(IPSubnet).filter(IPSubnet.range_id == row.id).all():
-        sub = ipaddress.ip_network(sub_row.cidr, strict=False)
-        for addr in (sub.network_address, sub.broadcast_address):
-            if addr not in (net.network_address, net.broadcast_address):
+    for _, sub_row, sub_net in parsed_subnets:
+        if sub_net.prefixlen > 30:
+            continue
+        for addr in (sub_net.network_address, sub_net.broadcast_address):
+            if addr in net:
                 reserved[str(addr)] = sub_row
+
     q = clean(q)
     status = status if status in ("all", "free", "assigned") else "all"
     needle = q.lower()
-    base = int(net.network_address)
+
+    def matches(parts: list[str]) -> bool:
+        if not needle:
+            return True
+        hay = " ".join(part for part in parts if part)
+        return needle in hay.lower()
+
+    def assignment_parts(a: IPAssignment) -> list[str]:
+        return [
+            a.ip,
+            labels.get(a.role, a.role or ""),
+            a.note or "",
+            a.customer.display_name if a.customer else "",
+            a.service.code if a.service else "",
+            a.subnet.cidr if a.subnet else "",
+        ]
 
     matched: list[dict] = []
-    for offset in range(1, usable + 1):
-        ip = str(ipaddress.IPv4Address(base + offset))
+    base = int(net.network_address)
+    end = base + total_addresses - 1
+    addr_int = base
+    sub_index = 0
+    while addr_int <= end:
+        if sub_index < len(parsed_subnets) and parsed_subnets[sub_index][0] == addr_int:
+            _, sub_row, sub_net = parsed_subnets[sub_index]
+            sub_index += 1
+            children: list[dict] = []
+            parts = [
+                sub_row.cidr,
+                sub_row.note or "",
+                sub_row.customer.display_name if sub_row.customer else "",
+                sub_row.service.code if sub_row.service else "",
+            ]
+            for offset in range(sub_net.num_addresses):
+                ip = str(sub_net.network_address + offset)
+                a = assigned.get(ip)
+                is_reserved = (
+                    sub_net.prefixlen <= 30
+                    and offset in (0, sub_net.num_addresses - 1)
+                    and a is None
+                )
+                children.append(
+                    {"ip": ip, "assignment": a, "reserved": is_reserved}
+                )
+                if a is not None:
+                    parts.extend(assignment_parts(a))
+                else:
+                    parts.append(ip)
+                    if is_reserved:
+                        parts.append("رزرو")
+            addr_int += sub_net.num_addresses
+            if status == "free":
+                continue
+            if matches(parts):
+                matched.append(
+                    {"type": "subnet", "subnet": sub_row, "children": children}
+                )
+            continue
+        ip = str(ipaddress.IPv4Address(addr_int))
+        addr_int += 1
         assignment = assigned.get(ip)
+        if assignment is not None and assignment.subnet_id:
+            continue
         reserved_sub = reserved.get(ip)
         if status == "free" and (assignment is not None or reserved_sub is not None):
             continue
         if status == "assigned" and assignment is None:
             continue
-        if needle:
-            parts = [ip]
-            if assignment is not None:
-                parts.extend(
-                    [
-                        labels.get(assignment.role, assignment.role or ""),
-                        assignment.note or "",
-                        assignment.customer.display_name
-                        if assignment.customer
-                        else "",
-                        assignment.service.code if assignment.service else "",
-                        assignment.subnet.cidr if assignment.subnet else "",
-                    ]
-                )
-            if reserved_sub is not None:
-                parts.extend(
-                    [
-                        reserved_sub.cidr,
-                        reserved_sub.customer.display_name
-                        if reserved_sub.customer
-                        else "",
-                        reserved_sub.service.code if reserved_sub.service else "",
-                    ]
-                )
-            hay = " ".join(part for part in parts if part)
-            if needle not in hay.lower():
-                continue
+        parts = [ip]
+        if assignment is not None:
+            parts = assignment_parts(assignment)
+        elif reserved_sub is not None:
+            parts.extend(
+                [
+                    reserved_sub.cidr,
+                    reserved_sub.customer.display_name
+                    if reserved_sub.customer
+                    else "",
+                    reserved_sub.service.code if reserved_sub.service else "",
+                ]
+            )
+        if not matches(parts):
+            continue
         matched.append(
-            {"ip": ip, "assignment": assignment, "reserved_subnet": reserved_sub}
+            {
+                "type": "ip",
+                "ip": ip,
+                "assignment": assignment,
+                "reserved_subnet": reserved_sub,
+            }
         )
 
     total = len(matched)
@@ -766,6 +838,8 @@ def assign_ips(
     reserved: dict[str, str] = {}
     for sub_row in db.query(IPSubnet).filter(IPSubnet.range_id == row.id).all():
         sub = ipaddress.ip_network(sub_row.cidr, strict=False)
+        if sub.prefixlen > 30:
+            continue
         reserved[str(sub.network_address)] = sub_row.cidr
         reserved[str(sub.broadcast_address)] = sub_row.cidr
 
@@ -780,8 +854,6 @@ def assign_ips(
             raise ValueError(f"آدرس «{text}» یک IP معتبر نیست") from None
         if addr.version != 4 or addr not in net:
             raise ValueError(f"آدرس {addr} داخل رنج {row.cidr} نیست")
-        if addr == net.network_address or addr == net.broadcast_address:
-            raise ValueError(f"آدرس {addr} رزرو شده است (شبکه یا برادکست)")
         ip = str(addr)
         if ip in reserved:
             raise ValueError(
@@ -872,7 +944,7 @@ def customer_service_ip_map(
     subnets_by_service: dict[int, list[IPSubnet]] = {}
     customer_subnets = (
         db.query(IPSubnet)
-        .options(joinedload(IPSubnet.range))
+        .options(joinedload(IPSubnet.range), joinedload(IPSubnet.assignments))
         .filter(
             or_(
                 IPSubnet.customer_id == customer_id,
@@ -882,6 +954,7 @@ def customer_service_ip_map(
         .all()
     )
     for item in customer_subnets:
+        item.assignments.sort(key=lambda a: (_ip_sort_key(a.ip), a.id))
         subnets_by_service.setdefault(item.service_id, []).append(item)
     for items in subnets_by_service.values():
         items.sort(

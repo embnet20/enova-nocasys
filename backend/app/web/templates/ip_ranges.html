@@ -5,7 +5,7 @@
 {% set svc_base = '/admin/services' if perms.get('services') == 'write' else '/agent/services' %}
 <div class="page-head">
   <h1>مدیریت IP</h1>
-  {% if can_write %}<a class="btn-ghost" href="/ip-manager/settings">تنظیمات نقش‌های IP</a>{% endif %}
+  {% if can_write %}<a class="btn" href="/ip-manager/settings">تنظیم نقش‌های IP</a>{% endif %}
 </div>
 
 {% if saved %}<p class="ok box">تغییرات با موفقیت ذخیره شد.</p>{% endif %}
@@ -79,47 +79,6 @@
   </details>
   {% endif %}
 </section>
-
-{% if can_write %}
-<section class="panel">
-  <h2>افزودن رنج IP</h2>
-  <form method="post" action="/ip-manager/ranges" class="form">
-    <div class="form-grid">
-      <label class="field wide">رنج‌های IP (هر خط یک رنج؛ مثلاً 10.20.30.0/24 — اگر پیشوند ننویسید /24 در نظر گرفته می‌شود)
-        <textarea name="ranges" rows="3" required placeholder="10.20.30.0/24&#10;10.20.31.0/24"></textarea>
-      </label>
-      <label class="field">گروه IP
-        <select name="group_id" id="range-group">
-          <option value="">— بدون گروه —</option>
-          {% for g in group_options %}
-          <option value="{{ g.id }}" {% if group_filter == g.id|string %}selected{% endif %}>{{ g.name }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="field">مشتری مالک رنج (اختیاری)
-        <input type="text" placeholder="جستجوی مشتری…" data-customer-search="range-customer">
-        <select name="customer_id" id="range-customer">
-          <option value="">— بدون مشتری —</option>
-          {% for c in customers %}
-          <option value="{{ c.id }}">{{ c.code }} — {{ c.display_name }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="field">سرویس مشتری برای اختصاص سابنت (اختیاری)
-        <select name="service_id" id="range-service" data-services-map="customer-services" data-customer-select="range-customer">
-          <option value="">— ابتدا مشتری را انتخاب کنید —</option>
-        </select>
-      </label>
-      <label class="field">توضیح
-        <input type="text" name="notes" placeholder="مثلاً رنج فیبر پاپ سایت مرکزی">
-      </label>
-    </div>
-    <p class="muted">شبکه، برادکست، ماسک و تعداد IPها به‌صورت خودکار محاسبه می‌شود. رنج‌های هم‌پوشان پذیرفته نمی‌شوند. اگر سرویسی انتخاب کنید، این سابنت به همان سرویس مشتری اختصاص می‌یابد.</p>
-    <div class="form-actions"><button type="submit">افزودن رنج</button></div>
-  </form>
-  <script type="application/json" id="customer-services">{{ customer_services|tojson }}</script>
-</section>
-{% endif %}
 
 <form class="filters" method="get" action="/ip-manager">
   <select name="group">

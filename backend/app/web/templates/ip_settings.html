@@ -9,6 +9,46 @@
 {% if saved %}<p class="ok box">تغییرات با موفقیت ذخیره شد.</p>{% endif %}
 {% if error %}<p class="error box">{{ error }}</p>{% endif %}
 
+<section class="panel" id="add-range">
+  <h2>افزودن رنج IP</h2>
+  <form method="post" action="/ip-manager/ranges" class="form">
+    <input type="hidden" name="next" value="settings">
+    <div class="form-grid">
+      <label class="field wide">رنج‌های IP (هر خط یک رنج؛ مثلاً 10.20.30.0/24 — اگر پیشوند ننویسید /24 در نظر گرفته می‌شود)
+        <textarea name="ranges" rows="3" required placeholder="10.20.30.0/24&#10;10.20.31.0/24"></textarea>
+      </label>
+      <label class="field">گروه IP
+        <select name="group_id" id="range-group">
+          <option value="">— بدون گروه —</option>
+          {% for g in group_options %}
+          <option value="{{ g.id }}">{{ g.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">مشتری مالک رنج (اختیاری)
+        <input type="text" placeholder="جستجوی مشتری…" data-customer-search="range-customer">
+        <select name="customer_id" id="range-customer">
+          <option value="">— بدون مشتری —</option>
+          {% for c in customers %}
+          <option value="{{ c.id }}">{{ c.code }} — {{ c.display_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">سرویس مشتری برای اختصاص سابنت (اختیاری)
+        <select name="service_id" id="range-service" data-services-map="customer-services" data-customer-select="range-customer">
+          <option value="">— ابتدا مشتری را انتخاب کنید —</option>
+        </select>
+      </label>
+      <label class="field">توضیح
+        <input type="text" name="notes" placeholder="مثلاً رنج فیبر پاپ سایت مرکزی">
+      </label>
+    </div>
+    <p class="muted">شبکه، برادکست، ماسک و تعداد IPها به‌صورت خودکار محاسبه می‌شود. رنج‌های هم‌پوشان پذیرفته نمی‌شوند.</p>
+    <div class="form-actions"><button type="submit">افزودن رنج</button></div>
+  </form>
+  <script type="application/json" id="customer-services">{{ customer_services|tojson }}</script>
+</section>
+
 <section class="panel">
   <h2>نقش‌های IP ({{ roles|length }})</h2>
   <p class="muted">این گزینه‌ها در فرم اختصاص IP و فرم اختصاص سابنت به‌عنوان «کجا ست شده» نمایش داده می‌شوند.</p>
@@ -49,4 +89,5 @@
     <div class="form-actions"><button type="submit">افزودن نقش</button></div>
   </form>
 </section>
+<script src="/static/ip_manager.js"></script>
 {% endblock %}

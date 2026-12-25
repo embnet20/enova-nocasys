@@ -79,13 +79,13 @@
 {% if can_write %}
 <section class="panel" id="subnets">
   <div class="panel-head">
-    <h2>اختصاص سابنت (مثلاً /29) به مشتری و سرویس</h2>
+    <h2>اختصاص سابنت (از /29 تا /32) به مشتری و سرویس</h2>
     <span class="muted">IPهای خالی این رنج: <strong>{{ stats.free }}</strong></span>
   </div>
   <form class="filters" method="get" action="/ip-manager/ranges/{{ range_row.id }}#subnets">
     <label class="muted">اندازهٔ سابنت:
       <select name="prefix">
-        {% for p in range(30, range_row.prefix, -1) %}
+        {% for p in range(32, range_row.prefix, -1) %}
         <option value="{{ p }}" {% if p == subnet_prefix %}selected{% endif %}>/{{ p }}</option>
         {% endfor %}
       </select>
@@ -95,7 +95,7 @@
 
   {% if subnet_candidates %}
   <p class="muted">
-    {{ subnet_candidates|length }} سابنت آزاد /{{ subnet_prefix }} پیدا شد. یک سابنت را انتخاب کنید، مشتری و سرویس را مشخص کنید و برای هر IP سابنت (به‌جز اولین و آخرین که شبکه و برادکست هستند) نقش آن را تعیین کنید.
+    {{ subnet_candidates|length }} سابنت آزاد /{{ subnet_prefix }} پیدا شد. یک سابنت را انتخاب کنید، مشتری و سرویس را مشخص کنید و برای هر IP سابنت نقش آن را تعیین کنید. در /30 و بزرگ‌تر اولین و آخرین IP شبکه و برادکست هستند؛ در /31 هر دو IP و در /32 همان یک IP قابل استفاده است.
   </p>
   <form method="post" action="/ip-manager/ranges/{{ range_row.id }}/subnets" class="form">
     <div class="form-grid">
@@ -156,9 +156,12 @@
         <td>{% if s.customer %}{% if perms.get('customers') %}<a href="{{ cust_base }}/{{ s.customer_id }}">{{ s.customer.code }} — {{ s.customer.display_name }}</a>{% else %}{{ s.customer.code }} — {{ s.customer.display_name }}{% endif %}{% else %}—{% endif %}</td>
         <td>{% if s.service %}{% if perms.get('services') %}<a href="{{ svc_base }}/{{ s.service_id }}"><code>{{ s.service.code }}</code></a>{% else %}<code>{{ s.service.code }}</code>{% endif %}{% else %}—{% endif %}</td>
         <td>
-          {% for a in s.assignments %}
-          <span class="chip"><code>{{ a.ip }}</code> · {{ role_labels.get(a.role, a.role) if a.role else '—' }}</span>
-          {% endfor %}
+          <details>
+            <summary>{{ s.assignments|length }} IP</summary>
+            {% for a in s.assignments %}
+            <div style="margin:4px 0;"><code>{{ a.ip }}</code> · {{ role_labels.get(a.role, a.role) if a.role else 'بدون نقش' }}{% if a.note %} · {{ a.note }}{% endif %}</div>
+            {% endfor %}
+          </details>
         </td>
         <td>{{ s.note or '—' }}</td>
         <td class="actions">
@@ -241,6 +244,68 @@
     </thead>
     <tbody>
     {% for row in listing.rows %}
+    {% if row.type == 'subnet' %}
+      {% set s = row.subnet %}
+      <tr>
+        {% if can_write %}<td>—</td>{% endif %}
+        <td colspan="{{ 8 if can_write else 7 }}">
+          <details>
+            <summary>
+              <code>{{ s.cidr }}</code>
+              <span class="badge badge-legal">اختصاص‌یافته</span>
+              <span class="chip">{{ row.children|length }} IP</span>
+              {% if s.customer %} · مشتری: {% if perms.get('customers') %}<a href="{{ cust_base }}/{{ s.customer_id }}">{{ s.customer.display_name }}</a>{% else %}{{ s.customer.display_name }}{% endif %}{% endif %}
+              {% if s.service %} · سرویس: {% if perms.get('services') %}<a href="{{ svc_base }}/{{ s.service_id }}"><code>{{ s.service.code }}</code></a>{% else %}<code>{{ s.service.code }}</code>{% endif %}{% endif %}
+              {% if s.note %} · {{ s.note }}{% endif %}
+            </summary>
+            <table style="margin-top: 8px;">
+              <thead>
+                <tr><th>IP</th><th>وضعیت</th><th>نقش</th><th>توضیح</th>{% if can_write %}<th>عملیات</th>{% endif %}</tr>
+              </thead>
+              <tbody>
+              {% for ch in row.children %}
+              {% set a = ch.assignment %}
+                <tr>
+                  <td><code>{{ ch.ip }}</code></td>
+                  <td>
+                    {% if a %}<span class="badge badge-legal">اختصاص‌یافته</span>
+                    {% else %}<span class="badge badge-legal">رزرو سابنت</span>{% endif %}
+                  </td>
+                  <td>
+                    {% if a %}<span class="chip">{{ role_labels.get(a.role, a.role) if a.role else 'بدون نقش' }}</span>
+                    {% else %}<span class="muted">شبکه/برادکست سابنت</span>{% endif %}
+                  </td>
+                  <td>{{ a.note if a and a.note else '—' }}</td>
+                  {% if can_write %}
+                  <td class="actions">
+                    {% if a %}
+                    <form method="post" action="/ip-manager/assignments/{{ a.id }}/role" style="display:inline-flex; gap:6px; align-items:center;">
+                      <select name="role" style="width:auto;">
+                        {% if a.role and a.role not in role_codes %}
+                        <option value="{{ a.role }}" selected>{{ role_labels.get(a.role, a.role) }}</option>
+                        {% endif %}
+                        <option value="" {% if not a.role %}selected{% endif %}>— بدون نقش —</option>
+                        {% for r in roles %}
+                        <option value="{{ r.code }}" {% if a.role == r.code %}selected{% endif %}>{{ r.label }}</option>
+                        {% endfor %}
+                      </select>
+                      <input type="text" name="note" value="{{ a.note or '' }}" placeholder="توضیح" style="width:120px;">
+                      <button type="submit" class="btn-ghost">ذخیره</button>
+                    </form>
+                    <form method="post" action="/ip-manager/assignments/{{ a.id }}/delete" style="display:inline;" onsubmit="return confirm('این IP آزاد شود؟');">
+                      <button type="submit" class="btn-danger">آزادسازی</button>
+                    </form>
+                    {% else %}—{% endif %}
+                  </td>
+                  {% endif %}
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </details>
+        </td>
+      </tr>
+    {% else %}
     {% set a = row.assignment %}
     {% set rs = row.reserved_subnet %}
       <tr>
@@ -297,6 +362,7 @@
         </td>
         {% endif %}
       </tr>
+    {% endif %}
     {% endfor %}
     </tbody>
   </table>

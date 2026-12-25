@@ -106,19 +106,40 @@
     {% endif %}
     {% if item.subnets %}
     <div style="margin-bottom: 8px;">
-      <span class="muted">سابنت‌های اختصاص‌یافته:</span>
-      {% for s in item.subnets %}<a class="chip" href="/ip-manager/ranges/{{ s.range_id }}?q={{ s.cidr|urlencode }}"><code>{{ s.cidr }}</code></a>{% endfor %}
+      <span class="muted">سابنت‌های اختصاص‌یافته (برای دیدن IPها و توضیحات کلیک کنید):</span>
+      {% for s in item.subnets %}
+      <details class="group-box" style="margin: 6px 0;">
+        <summary>
+          <code>{{ s.cidr }}</code> — {{ s.assignments|length }} IP
+          {% if s.range %} · رنج <code>{{ s.range.cidr }}</code>{% endif %}
+          {% if s.note %} · {{ s.note }}{% endif %}
+        </summary>
+        <table>
+          <thead><tr><th>IP</th><th>نقش</th><th>توضیح</th></tr></thead>
+          <tbody>
+          {% for a in s.assignments %}
+            <tr>
+              <td><code>{{ a.ip }}</code></td>
+              <td><span class="chip">{{ role_labels.get(a.role, a.role) if a.role else 'بدون نقش' }}</span></td>
+              <td>{{ a.note or '—' }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <div style="margin-top: 6px;"><a href="/ip-manager/ranges/{{ s.range_id }}?q={{ s.cidr|urlencode }}">مشاهده در رنج</a></div>
+      </details>
+      {% endfor %}
     </div>
     {% endif %}
-    {% if item.assignments %}
+    {% set single_assigns = item.assignments | selectattr('subnet_id', 'none') | list %}
+    {% if single_assigns %}
     <table>
-      <thead><tr><th>IP</th><th>نقش</th><th>سابنت</th><th>رنج</th><th>توضیح</th><th></th></tr></thead>
+      <thead><tr><th>IP</th><th>نقش</th><th>رنج</th><th>توضیح</th><th></th></tr></thead>
       <tbody>
-      {% for a in item.assignments %}
+      {% for a in single_assigns %}
         <tr>
           <td><code>{{ a.ip }}</code></td>
           <td><span class="chip">{{ role_labels.get(a.role, a.role) if a.role else '—' }}</span></td>
-          <td>{% if a.subnet %}<code>{{ a.subnet.cidr }}</code>{% else %}—{% endif %}</td>
           <td>{% if a.range %}<a href="/ip-manager/ranges/{{ a.range_id }}?q={{ a.ip }}"><code>{{ a.range.cidr }}</code></a>{% else %}—{% endif %}</td>
           <td>{{ a.note or '—' }}</td>
           <td class="actions"><a href="/ip-manager/ranges/{{ a.range_id }}?q={{ a.ip }}">مشاهده در رنج</a></td>

@@ -100,6 +100,10 @@ async def ip_settings(
         {
             "request": request,
             "roles": ip_manager.list_roles(db),
+            "customers": _customers(db),
+            "group_options": ip_manager.group_options(db),
+            "customer_services": ip_manager.customer_services_payload(db),
+            "can_write": True,
             "saved": saved,
             "error": error,
         },
@@ -209,6 +213,7 @@ async def ip_range_create(
     user: Employee = Depends(require_permission("ip_manager", "write")),
 ):
     form = await request.form()
+    base = "/ip-manager/settings" if str(form.get("next", "")) == "settings" else "/ip-manager"
     try:
         created = ip_manager.create_ranges(
             db,
@@ -219,10 +224,12 @@ async def ip_range_create(
             service_id=_to_int(form.get("service_id")),
         )
     except ValueError as exc:
-        return _redirect("/ip-manager", error=str(exc))
+        return _redirect(base, error=str(exc))
+    if base == "/ip-manager/settings":
+        return _redirect(base, saved="1")
     if len(created) == 1:
         return _range_redirect(created[0].id, saved="1")
-    return _redirect("/ip-manager", saved="1")
+    return _redirect(base, saved="1")
 
 
 @router.get("/ip-manager/ranges/{rid}", response_class=HTMLResponse)
