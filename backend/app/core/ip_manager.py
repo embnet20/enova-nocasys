@@ -369,19 +369,18 @@ def range_summary(db: Session, row: IPRange) -> dict:
     assignments = db.query(IPAssignment).filter(IPAssignment.range_id == row.id).all()
     assigned_ips = {item.ip for item in assignments}
     subnets = db.query(IPSubnet).filter(IPSubnet.range_id == row.id).all()
-    reserved: set[str] = set()
+    # هر سابنت اختصاص‌یافته با تمام آدرس‌هایش (شبکه، برادکست و میزبان‌ها) اشغال حساب می‌شود؛
+    # مثلاً /29 در کل ۸ آدرس را اشغال می‌کند.
+    subnet_addrs: set[str] = set()
     for sub_row in subnets:
         try:
             sub = ipaddress.ip_network(sub_row.cidr, strict=False)
         except ValueError:
             continue
-        if sub.prefixlen > 30:
-            continue
-        for addr in (sub.network_address, sub.broadcast_address):
+        for addr in sub:
             if addr in net:
-                reserved.add(str(addr))
-    reserved -= assigned_ips
-    occupied = len(assigned_ips) + len(reserved)
+                subnet_addrs.add(str(addr))
+    occupied = assigned_ips | subnet_addrs
     return {
         "network": str(net.network_address),
         "broadcast": str(net.broadcast_address),
@@ -389,10 +388,10 @@ def range_summary(db: Session, row: IPRange) -> dict:
         "prefix": net.prefixlen,
         "total_addresses": net.num_addresses,
         "usable": usable,
-        "assigned": len(assigned_ips),
-        "reserved": len(reserved),
+        "assigned": len(occupied),
+        "reserved": len(subnet_addrs - assigned_ips),
         "subnets": len(subnets),
-        "free": max(0, usable - occupied),
+        "free": max(0, usable - len(occupied)),
     }
 
 
@@ -490,9 +489,9 @@ def _subnet_usable_ips(sub: ipaddress.IPv4Network) -> list[str]:
 
 
 def free_subnets(
-    db: Session, row: IPRange, prefix=29, limit: int = 64
+    db: Session, row: IPRange, prefix=29, limit: int | None = None
 ) -> list[dict]:
-    """سابنت‌های آزاد و هم‌تراز داخل رنج با پیشوند مشخص (از /29 تا /32)."""
+    """سابنت‌های آزاد و هم‌تراز داخل رنج با پیشوند مشخص (از /29 تا /32)؛ بدون محدودیت تعداد."""
     net = _network_of(row)
     prefix = normalize_subnet_prefix(row, prefix)
     if prefix <= net.prefixlen or prefix > 32:
@@ -526,7 +525,7 @@ def free_subnets(
                 "ip_count": len(ips),
             }
         )
-        if len(result) >= limit:
+        if limit is not None and len(result) >= limit:
             break
     return result
 

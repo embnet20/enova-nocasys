@@ -5,7 +5,7 @@
 {% set svc_base = '/admin/services' if perms.get('services') == 'write' else '/agent/services' %}
 <div class="page-head">
   <h1>مدیریت IP</h1>
-  {% if can_write %}<a class="btn" href="/ip-manager/settings">تنظیم نقش‌های IP</a>{% endif %}
+  {% if can_write %}<a class="btn" href="/ip-manager/settings">تنظیمات IP</a>{% endif %}
 </div>
 
 {% if saved %}<p class="ok box">تغییرات با موفقیت ذخیره شد.</p>{% endif %}

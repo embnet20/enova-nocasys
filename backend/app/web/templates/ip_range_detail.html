@@ -5,7 +5,7 @@
 {% set svc_base = '/admin/services' if perms.get('services') == 'write' else '/agent/services' %}
 <div class="page-head">
   <h1>رنج {{ range_row.cidr }}</h1>
-  {% if can_write %}<a class="btn-ghost" href="/ip-manager/settings">تنظیمات نقش‌های IP</a>{% endif %}
+  {% if can_write %}<a class="btn-ghost" href="/ip-manager/settings">تنظیمات IP</a>{% endif %}
   <a class="btn-ghost" href="/ip-manager">بازگشت به فهرست</a>
 </div>
 
@@ -22,8 +22,7 @@
     <div><span>ماسک شبکه</span><strong>{{ stats.netmask }}</strong></div>
     <div><span>کل آدرس‌ها</span><strong>{{ stats.total_addresses }}</strong></div>
     <div><span>IP قابل استفاده</span><strong>{{ stats.usable }}</strong></div>
-    <div><span>اختصاص‌یافته</span><strong>{{ stats.assigned }}</strong></div>
-    <div><span>رزرو سابنت‌ها (شبکه/برادکست)</span><strong>{{ stats.reserved }}</strong></div>
+    <div><span>اختصاص‌یافته (شامل کل سابنت‌ها)</span><strong>{{ stats.assigned }}</strong></div>
     <div><span>IPهای خالی</span><strong>{{ stats.free }}</strong></div>
     <div><span>سابنت‌های اختصاص‌یافته</span><strong>{{ stats.subnets }}</strong></div>
     <div><span>گروه IP</span><strong>{% if range_row.group %}<a href="/ip-manager?group={{ range_row.group_id }}">{{ range_row.group.name }}</a>{% else %}—{% endif %}</strong></div>
