@@ -417,6 +417,9 @@ class SupportTicket(Base):
     employee_id = Column(
         Integer, ForeignKey("employees.id"), nullable=True, index=True
     )
+    resolver_id = Column(
+        Integer, ForeignKey("employees.id"), nullable=True, index=True
+    )  # کارمند ثبت‌کنندهٔ نتیجه و اقدامات
     subject = Column(String(255), default="")
     description = Column(Text, default="")  # شرح مشکل اعلامی
     status = Column(String(20), default="open", index=True)  # open | in_progress | resolved
@@ -428,7 +431,8 @@ class SupportTicket(Base):
 
     service = relationship("Service")
     customer = relationship("Customer")
-    employee = relationship("Employee")
+    employee = relationship("Employee", foreign_keys=[employee_id])
+    resolver = relationship("Employee", foreign_keys=[resolver_id])
     checks = relationship(
         "SupportCheck",
         back_populates="ticket",
@@ -443,6 +447,13 @@ class SupportTicket(Base):
     @property
     def is_resolved(self) -> bool:
         return self.status == "resolved"
+
+    @property
+    def done_by_name(self) -> str:
+        person = self.resolver or self.employee
+        if person is None:
+            return ""
+        return (person.full_name or person.username or "").strip()
 
 
 class SupportCheck(Base):

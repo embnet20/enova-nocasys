@@ -135,6 +135,12 @@ def _ensure_columns(conn) -> None:
         columns = {column["name"] for column in inspector.get_columns("ip_assignments")}
         if "subnet_id" not in columns:
             conn.execute(text("ALTER TABLE ip_assignments ADD COLUMN subnet_id INTEGER"))
+    if "support_tickets" in tables:
+        columns = {column["name"] for column in inspector.get_columns("support_tickets")}
+        if "resolver_id" not in columns:
+            conn.execute(
+                text("ALTER TABLE support_tickets ADD COLUMN resolver_id INTEGER")
+            )
 
 
 def init_db() -> None:

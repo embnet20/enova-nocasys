@@ -182,5 +182,7 @@ async def support_resolve(
             ),
             status_code=400,
         )
-    support_cases.record_resolution(db, ticket, result, actions_taken, status)
+    support_cases.record_resolution(
+        db, ticket, result, actions_taken, status, employee=user
+    )
     return RedirectResponse(f"/support/{tid}?saved=1", status_code=303)

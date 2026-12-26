@@ -1,13 +1,14 @@
 """فرایند پشتیبانی مبتنی بر سرویس.
 
 برای یک سرویس ثبت‌شده درخواست پشتیبانی باز می‌شود و سامانه فقط سنسورهای مرتبط
-(پینگ و باند) را روی IPهای ثبت‌شده برای دستگاه‌های مشتری (Station، رادیو AP،
-IPهای استاتیک سرویس و IPهای اختصاص‌یافته در مدیریت IP) از PRTG می‌خواند.
+(پینگ و باند) را روی IPهای همان سرویس (Station، رادیو AP، IPهای استاتیک سرویس و
+IPهای اختصاص‌یافته به همان سرویس در مدیریت IP) از PRTG می‌خواند.
+اگر دادهٔ مانیتورینگی پیدا نشود، سامانه تشخیص می‌دهد و تحلیل خودکار انجام نمی‌دهد.
 وضعیت دو روز گذشتهٔ هر سنسور (نوسان و افت بسته و قطعی پینگ، کمینه/میانگین/بیشینهٔ
-باند در بازه‌های مختلف) تحلیل می‌شود، مدل هوش مصنوعی وضعیت را با توجه به تاریخچهٔ
-پشتیبانی بررسی می‌کند و نتیجه همان لحظه در دیتابیس ذخیره می‌شود. نتیجهٔ نهایی و
-اقدامات انجام‌شده نیز پس از بررسی توسط کارشناس ثبت و برای پشتیبانی‌های بعدی نگه
-داشته می‌شود.
+باند در بازه‌های مختلف) تحلیل می‌شود، مدل هوش مصنوعی وضعیت را فقط با توجه به تاریخچهٔ
+مشکلات و اقدامات همین سرویس بررسی می‌کند و نتیجه همان لحظه در دیتابیس ذخیره می‌شود.
+نتیجهٔ نهایی، اقدامات انجام‌شده و فرد انجام‌دهنده نیز پس از بررسی توسط کارشناس ثبت و
+برای پشتیبانی‌های بعدی همین سرویس نگه داشته می‌شود.
 """
 from __future__ import annotations
 
@@ -16,7 +17,6 @@ import datetime as dt
 import json
 import math
 
-from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -66,7 +66,11 @@ SYSTEM_PROMPT = (
     "کمینه/میانگین/بیشینهٔ باند در بازه‌های مختلف) را در تشخیص بیاور؛ مثلاً افت بسته "
     "یا قطعی‌های موقت در گذشته حتی اگر وضعیت فعلی سالم است نشانهٔ ناپایداری لینک، "
     "تداخل رادیویی یا مشکل برق است. "
-    "از تاریخچهٔ پشتیبانی و اقدامات قبلی برای پیشنهاد رفع مشکل استفاده کن. "
+    "۶) تاریخچهٔ پشتیبانی که داده می‌شود فقط مربوط به همین سرویس است. تشخیص و "
+    "پیشنهاد اقدام را حتماً بر پایهٔ تاریخچهٔ مشکلات و اقدامات همین سرویس (موضوع مشکل، "
+    "نتیجه، اقدامات انجام‌شده و فرد انجام‌دهنده) بنا کن؛ اگر مشکل مشابهی قبلاً حل شده، "
+    "همان اقدام را با ارجاع به سابقه پیشنهاد بده. اگر تاریخچه خالی است صریح بگو سابقه‌ای "
+    "ثبت نشده و از سرویس‌های دیگر همان مشتری یا حدس‌های بی‌پایه استفاده نکن. "
     "پاسخ را فارسی، ساختار‌یافته و کوتاه با این بخش‌ها بده: «وضعیت فعلی»، «علت احتمالی»، "
     "«پیشنهاد اقدام»، «اولویت». در پایان یک جملهٔ کوتاه مناسب اطلاع‌رسانی به مشتری بنویس."
 )
@@ -93,14 +97,11 @@ def service_targets(db: Session, service: Service) -> list[dict]:
         add("static", "IP استاتیک سرویس", row.ip, "IP استاتیک")
 
     labels = role_label_map(db)
+    # فقط IPهایی که به همین سرویس اختصاص یافته‌اند؛ IPهای سرویس‌های دیگر مشتری
+    # نباید در بررسی و اقدامات این سرویس نقش داشته باشند.
     assignments = (
         db.query(IPAssignment)
-        .filter(
-            or_(
-                IPAssignment.service_id == service.id,
-                IPAssignment.customer_id == service.customer_id,
-            )
-        )
+        .filter(IPAssignment.service_id == service.id)
         .order_by(IPAssignment.id)
         .all()
     )
@@ -745,17 +746,27 @@ def customer_tickets(
     )
 
 
+def person_name(employee: Employee | None) -> str:
+    if employee is None:
+        return ""
+    return (employee.full_name or employee.username or "").strip()
+
+
 def _history_payload(rows: list[SupportTicket]) -> list[dict]:
     return [
         {
-            "created_at": format_jalali(row.created_at, with_time=True)
-            if row.created_at
-            else "",
-            "subject": row.subject,
+            "problem_type": row.subject,
             "description": row.description,
             "status": TICKET_STATUS_LABELS.get(row.status, row.status),
             "result": row.result,
             "actions_taken": row.actions_taken,
+            "done_by": person_name(row.resolver or row.employee),
+            "created_at": format_jalali(row.created_at, with_time=True)
+            if row.created_at
+            else "",
+            "resolved_at": format_jalali(row.closed_at, with_time=True)
+            if row.closed_at
+            else "",
         }
         for row in rows
     ]
@@ -839,10 +850,50 @@ def _ai_snapshot(snapshot: dict) -> dict:
     }
 
 
+def monitoring_data_found(snapshot: dict) -> bool:
+    """آیا دست‌کم برای یکی از IPهای سرویس سنسور پینگ/باند پیدا شد؟"""
+    return any(
+        target.get("sensors") for target in (snapshot.get("targets") or [])
+    )
+
+
+def no_data_analysis(service: Service, snapshot: dict) -> str:
+    targets = snapshot.get("targets") or []
+    lines = [
+        f"دادهٔ مانیتورینگ برای سرویس {service.code} پیدا نشد؛ تحلیلی انجام نشد.",
+        "",
+    ]
+    if targets:
+        lines.append("IPهای بررسی‌شده و نتیجه:")
+        for target in targets:
+            if target.get("sensors"):
+                lines.append(
+                    f"- {target['label']} ({target['ip']}): {target['sensor_count']} سنسور پینگ/باند"
+                )
+            else:
+                lines.append(
+                    f"- {target['label']} ({target['ip']}): سنسور پینگ یا باندی در مانیتورینگ پیدا نشد"
+                )
+        lines.append("")
+    else:
+        lines.append("برای این سرویس IP ثبت‌شده‌ای وجود ندارد.")
+        lines.append("")
+    if not snapshot.get("prtg_configured"):
+        lines.append("اتصال PRTG پیکربندی نشده است.")
+    lines.append(
+        "برای رفع این حالت، صحت IPهای ثبت‌شدهٔ سرویس و نام‌گذاری دستگاه و سنسورهای "
+        "پینگ/باند در PRTG بررسی شود. تا پیدا شدن دادهٔ مانیتورینگ، تشخیص و پیشنهاد "
+        "اقدام خودکار داده نمی‌شود."
+    )
+    return "\n".join(lines)
+
+
 async def analyze(
     db: Session, service: Service, snapshot: dict, exclude_id: int | None = None
 ) -> tuple[str, str]:
-    """تحلیل وضعیت با مدل؛ در نبود مدل تحلیل قاعده‌محور برمی‌گردد."""
+    """تحلیل وضعیت با مدل؛ در نبود دادهٔ مانیتورینگ تحلیلی انجام نمی‌شود."""
+    if not monitoring_data_found(snapshot):
+        return no_data_analysis(service, snapshot), ""
     fallback = rule_analysis(service, snapshot)
     if not ai.configured:
         return fallback, "مدل هوش مصنوعی پیکربندی نشده است؛ تحلیل قاعده‌محور ذخیره شد."
@@ -912,8 +963,14 @@ async def run_check(
     analysis, note = await analyze(db, service, snapshot, exclude_id=ticket.id)
     if note:
         snapshot["errors"] = [*snapshot.get("errors", []), note]
-    prtg_ok = bool(prtg.configured) and not any(
-        error for error in snapshot.get("errors", []) if not error.startswith("مدل")
+    prtg_ok = (
+        bool(prtg.configured)
+        and monitoring_data_found(snapshot)
+        and not any(
+            error
+            for error in snapshot.get("errors", [])
+            if not error.startswith("مدل")
+        )
     )
     check = SupportCheck(
         ticket_id=ticket.id,
@@ -940,12 +997,19 @@ def load_snapshot(check: SupportCheck | None) -> dict:
 
 
 def record_resolution(
-    db: Session, ticket: SupportTicket, result: str, actions: str, status: str
+    db: Session,
+    ticket: SupportTicket,
+    result: str,
+    actions: str,
+    status: str,
+    employee: Employee | None = None,
 ) -> SupportTicket:
     """ثبت نتیجه و اقدامات انجام‌شده برای استفاده در پشتیبانی‌های بعدی."""
     status = status if status in TICKET_STATUS_LABELS else "resolved"
     ticket.result = (result or "").strip()
     ticket.actions_taken = (actions or "").strip()
+    if employee is not None:
+        ticket.resolver_id = employee.id
     ticket.status = status
     ticket.closed_at = utcnow() if status == "resolved" else None
     ticket.updated_at = utcnow()

@@ -15,6 +15,7 @@
     <button type="submit">بررسی مجدد مانیتورینگ</button>
   </form>
   {% endif %}
+  <a class="btn-ghost" href="#service-history-panel" onclick="var d=document.getElementById('service-history-panel'); if(d){d.open=true;}">تاریخچهٔ پشتیبانی این سرویس ({{ history|length }})</a>
   <a class="btn-ghost" href="/support">بازگشت به فهرست</a>
 </div>
 
@@ -165,19 +166,20 @@
   {% endif %}
 </section>
 
-<section class="panel">
-  <h2>تاریخچهٔ پشتیبانی این سرویس</h2>
+<details class="panel" id="service-history-panel">
+  <summary style="cursor:pointer"><strong>تاریخچهٔ مشکلات و اقدامات قبلی این سرویس ({{ history|length }})</strong></summary>
   {% if history %}
   <table>
-    <thead><tr><th>تاریخ</th><th>موضوع</th><th>وضعیت</th><th>نتیجه</th><th>اقدامات</th><th></th></tr></thead>
+    <thead><tr><th>تاریخ</th><th>نوع مشکل</th><th>اقدامات انجام‌شده</th><th>فرد انجام‌دهنده</th><th>نتیجه</th><th>وضعیت</th><th></th></tr></thead>
     <tbody>
     {% for t in history %}
       <tr>
         <td>{{ t.created_at|jalali_datetime }}</td>
         <td>{{ t.subject or '—' }}</td>
-        <td>{{ t.status_label }}</td>
-        <td>{{ t.result or '—' }}</td>
         <td>{{ t.actions_taken or '—' }}</td>
+        <td>{{ t.done_by_name or '—' }}</td>
+        <td>{{ t.result or '—' }}</td>
+        <td>{{ t.status_label }}</td>
         <td class="actions"><a href="/support/{{ t.id }}">مشاهده</a></td>
       </tr>
     {% endfor %}
@@ -186,7 +188,7 @@
   {% else %}
   <p class="empty">پشتیبانی قبلی برای این سرویس ثبت نشده است.</p>
   {% endif %}
-</section>
+</details>
 
 {% if checks|length > 1 %}
 <section class="panel">
