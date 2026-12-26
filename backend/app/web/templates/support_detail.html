@@ -53,35 +53,75 @@
 </section>
 
 <section class="panel">
-  <h2>دستگاه‌ها و سنسورهای مانیتورینگ</h2>
+  <h2>دستگاه‌ها و سنسورهای پینگ و باند <span class="muted">(بازهٔ {{ latest.snapshot.get('history_hours') or 48 }} ساعت گذشته)</span></h2>
   {% if latest.snapshot.targets %}
   {% for target in latest.snapshot.targets %}
   <details {% if loop.first %}open{% endif %} style="margin-bottom: 12px">
     <summary>
       {{ target.label }} · <code>{{ target.ip }}</code>
-      {% if target.devices %}· {{ target.devices|length }} دستگاه{% endif %}
-      · {{ target.sensor_count }} سنسور
+      {% if target.source %}· <span class="muted">{{ target.source }}</span>{% endif %}
+      · {{ target.sensor_count }} سنسور پینگ/باند
       {% if target.down %} · <span style="color: var(--red)">{{ target.down }} قطع</span>{% endif %}
       {% if target.warning %} · <span style="color: var(--orange)">{{ target.warning }} هشدار</span>{% endif %}
+      {% if target.ignored_sensor_count %} · <span class="muted">{{ target.ignored_sensor_count }} سنسور نامرتبط نادیده گرفته شد</span>{% endif %}
     </summary>
     {% if target.devices %}<p class="muted">دستگاه‌ها: {{ target.devices|join('، ') }}</p>{% endif %}
     {% if target.sensors %}
-    <table>
-      <thead><tr><th>سنسور</th><th>دستگاه</th><th>وضعیت</th><th>آخرین مقدار</th><th>پیام</th></tr></thead>
-      <tbody>
       {% for s in target.sensors %}
-        <tr>
-          <td>{{ s.name or '—' }}</td>
-          <td>{{ s.device or '—' }}</td>
-          <td style="{% if s.status_code == '5' %}color: var(--red){% elif s.status_code == '4' %}color: var(--orange){% else %}color: var(--green){% endif %}">{{ s.status }}</td>
-          <td>{{ s.lastvalue or '—' }}</td>
-          <td>{{ s.message or '—' }}</td>
-        </tr>
+      <div class="sensor-card">
+        <div class="sensor-head">
+          <strong>{{ s.name or '—' }}</strong>
+          {% if s.category %}<span class="pill {{ 'pill-blue' if s.category == 'bandwidth' else 'pill-purple' }}">{{ s.category_label or ('باند' if s.category == 'bandwidth' else 'پینگ') }}</span>{% endif %}
+          <span class="muted">{{ s.device or '—' }}</span>
+          <span class="pill {{ 'pill-red' if s.status_code == '5' else 'pill-orange' if s.status_code == '4' else 'pill-green' }}">{{ s.status }}</span>
+          {% if s.lastvalue %}<span class="muted">آخرین مقدار: {{ s.lastvalue }}</span>{% endif %}
+        </div>
+        {% if s.message %}<div class="muted">{{ s.message }}</div>{% endif %}
+        {% set h = s.history %}
+        {% if h and h.available %}
+          {% if s.category == 'ping' %}
+          <div class="metrics-grid">
+            <div><span>میانگین پینگ</span><strong>{{ '%.1f'|format(h.avg_ms) if h.avg_ms is not none else '—' }}{% if h.avg_ms is not none %} ms{% endif %}</strong></div>
+            <div><span>کمینه / بیشینه</span><strong>{{ '%.1f'|format(h.min_ms) if h.min_ms is not none else '—' }} / {{ '%.1f'|format(h.max_ms) if h.max_ms is not none else '—' }} ms</strong></div>
+            <div><span>نوسان پینگ (تغییر متوالی)</span><strong>{{ '%.1f'|format(h.jitter_ms) if h.jitter_ms is not none else '—' }}{% if h.jitter_ms is not none %} ms{% endif %}</strong></div>
+            {% if h.intra_jitter_ms is not none %}<div><span>نوسان داخل هر بازه</span><strong>{{ '%.1f'|format(h.intra_jitter_ms) }} ms</strong></div>{% endif %}
+            <div><span>افت بسته (میانگین / بیشینه)</span><strong>{% if h.loss_avg_pct is not none %}{{ '%.1f'|format(h.loss_avg_pct) }}٪ / {{ '%.1f'|format(h.loss_max_pct) }}٪{% else %}—{% endif %}</strong></div>
+            <div><span>بازه‌های قطع / بدون پاسخ</span><strong>{{ h.timeout_slots }} از {{ h.slots }} بازه</strong></div>
+            <div><span>دسترسی (Uptime)</span><strong>{{ '%.1f'|format(h.availability_pct) }}٪</strong></div>
+            <div><span>مدت قطعی</span><strong>{{ h.downtime_minutes }} دقیقه</strong></div>
+          </div>
+          {% if h.series_ms %}
+          <div class="spark" title="روند میانگین پینگ در بازهٔ تاریخی">
+            {% for v in h.series_ms %}<span class="{{ 'spark-empty' if v is none else '' }}" style="height: {{ (((v / h.series_max_ms) * 100) if (v is not none and h.series_max_ms) else 0)|round(1) }}%"></span>{% endfor %}
+          </div>
+          {% endif %}
+          {% else %}
+            {% for ch in h.channels %}
+            <div class="bw-block">
+              <div class="sensor-head"><strong>{{ ch.name }}</strong><span class="muted">بیشینهٔ بازه: {{ ch.max_text }}</span><span class="muted">میانگین: {{ ch.avg_text }}</span></div>
+              <table class="mini-table">
+                <thead><tr><th>بازه</th><th>حداقل</th><th>میانگین</th><th>بیشینه</th></tr></thead>
+                <tbody>
+                {% for w in ch.windows %}
+                  <tr><td>{{ w.label }}</td><td>{{ w.min_text or '—' }}</td><td>{{ w.avg_text or '—' }}</td><td>{{ w.max_text or '—' }}</td></tr>
+                {% endfor %}
+                </tbody>
+              </table>
+              {% if ch.series_kbps %}
+              <div class="spark" title="روند باند در بازهٔ تاریخی">
+                {% for v in ch.series_kbps %}<span class="{{ 'spark-empty' if v is none else '' }}" style="height: {{ (((v / ch.series_max_kbps) * 100) if (v is not none and ch.series_max_kbps) else 0)|round(1) }}%"></span>{% endfor %}
+              </div>
+              {% endif %}
+            </div>
+            {% endfor %}
+          {% endif %}
+        {% elif h and h.error %}
+          <p class="muted">دادهٔ تاریخی در دسترس نیست: {{ h.error }}</p>
+        {% endif %}
+      </div>
       {% endfor %}
-      </tbody>
-    </table>
     {% else %}
-    <p class="muted">سنسوری برای این IP در مانیتورینگ پیدا نشد.</p>
+    <p class="muted">سنسور پینگ یا باندی برای این IP در مانیتورینگ پیدا نشد.</p>
     {% endif %}
   </details>
   {% endfor %}

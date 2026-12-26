@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     prtg_passhash: str = ""
     prtg_verify_ssl: bool = True
     prtg_timeout: float = 15.0
+    # بازه، دقت و سقف دادهٔ تاریخی در بررسی پشتیبانی (PRTG: حداکثر ۵ درخواست در دقیقه)
+    prtg_history_hours: int = 48
+    prtg_history_interval_seconds: int = 1800
+    prtg_history_max_sensors: int = 5
 
     # ---- مدل هوش مصنوعی (سازگار با OpenAI) ----
     llm_base_url: str = ""

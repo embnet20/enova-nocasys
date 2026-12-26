@@ -1,16 +1,27 @@
-"""کلاینت PRTG — خواندن سنسورها و بررسی سلامت اتصال."""
+"""کلاینت PRTG — خواندن سنسورها، کانال‌ها، دادهٔ تاریخی و بررسی سلامت اتصال."""
 from __future__ import annotations
 
+import datetime as dt
 import re
+import time
 from typing import Any
 
 import httpx
 
 from ..config import settings
 
+# محدودیت مستند PRTG برای دادهٔ تاریخی: حداکثر ۵ درخواست در دقیقه
+HISTORY_CALL_LIMIT = 5
+HISTORY_CALL_WINDOW = 60.0
+_history_call_times: list[float] = []
+
 
 class PRTGError(RuntimeError):
     """خطای اتصال یا پاسخ PRTG."""
+
+
+class PRTGRateLimitError(PRTGError):
+    """رسیدن به محدودیت نرخ درخواست دادهٔ تاریخی PRTG."""
 
 
 def _has_ip(value: Any, ip: str) -> bool:
@@ -22,7 +33,11 @@ def _has_ip(value: Any, ip: str) -> bool:
 
 
 def _row_has_ip(row: dict, ip: str) -> bool:
-    return any(_has_ip(value, ip) for value in row.values())
+    """IP فقط در فیلدهای شناسایی دستگاه/سنسور جست‌وجو می‌شود، نه در پیام یا مقدار."""
+    return any(
+        _has_ip(row.get(field), ip)
+        for field in ("host", "device", "sensor", "name")
+    )
 
 
 class PRTGClient:
@@ -62,7 +77,12 @@ class PRTGClient:
             return {"username": self.username, "password": self.password}
         return {}
 
-    async def _get(self, path: str, params: dict[str, Any] | None = None) -> dict:
+    async def _get(
+        self,
+        path: str,
+        params: dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> dict:
         if not self.configured:
             raise PRTGError("اتصال PRTG پیکربندی نشده است (PRTG_URL و توکن/کاربر)")
         merged: dict[str, Any] = {"output": "json"}
@@ -70,9 +90,12 @@ class PRTGClient:
         if params:
             merged.update(params)
         url = f"{self.base_url}/api/{path.lstrip('/')}"
+        request_timeout = self.timeout if timeout is None else timeout
         try:
             async with httpx.AsyncClient(
-                verify=self.verify_ssl, timeout=self.timeout, follow_redirects=True
+                verify=self.verify_ssl,
+                timeout=request_timeout,
+                follow_redirects=True,
             ) as client:
                 response = await client.get(url, params=merged)
                 response.raise_for_status()
@@ -98,11 +121,11 @@ class PRTGClient:
         return [row for row in rows if isinstance(row, dict)]
 
     async def sensors_for_ip(self, ip: str, count: int = 100) -> list[dict]:
-        """سنسورهای دستگاه‌هایی که IP ثبت‌شده در host، نام دستگاه یا پیام سنسور آمده است."""
+        """سنسورهای دستگاه‌هایی که IP ثبت‌شده در host، نام دستگاه یا نام سنسور آمده است."""
         ip = (ip or "").strip()
         if not ip:
             return []
-        columns = "objid,sensor,device,host,status,lastvalue,message,priority"
+        columns = "objid,sensor,device,host,status,lastvalue,message,priority,type,tags"
         data = await self._get(
             "table.json",
             {
@@ -124,6 +147,54 @@ class PRTGClient:
         )
         all_rows = [row for row in (data.get("sensors") or []) if isinstance(row, dict)]
         return [row for row in all_rows if _row_has_ip(row, ip)]
+
+    async def channels(self, sensor_id: str | int) -> list[dict]:
+        """کانال‌های یک سنسور همراه با آخرین مقدار نمایشی."""
+        data = await self._get(
+            "table.json",
+            {
+                "content": "channels",
+                "id": sensor_id,
+                "columns": "name,lastvalue",
+            },
+        )
+        rows = data.get("channels") or []
+        return [row for row in rows if isinstance(row, dict)]
+
+    async def historic(
+        self,
+        sensor_id: str | int,
+        start: dt.datetime,
+        end: dt.datetime,
+        avg: int = 1800,
+    ) -> list[dict]:
+        """دادهٔ تاریخی یک سنسور در بازهٔ مشخص با میانگین‌گیری هر avg ثانیه.
+
+        PRTG برای این API حداکثر ۵ درخواست در دقیقه می‌پذیرد؛ درخواست بیش از حد
+        با خطای محدودیت نرخ رد می‌شود تا صف طولانی و تایم‌اوت ایجاد نشود.
+        """
+        now = time.monotonic()
+        while _history_call_times and now - _history_call_times[0] >= HISTORY_CALL_WINDOW:
+            _history_call_times.pop(0)
+        if len(_history_call_times) >= HISTORY_CALL_LIMIT:
+            raise PRTGRateLimitError(
+                "محدودیت PRTG برای دادهٔ تاریخی (حداکثر ۵ درخواست در دقیقه)؛ "
+                "چند لحظه بعد دوباره بررسی کنید"
+            )
+        _history_call_times.append(now)
+        data = await self._get(
+            "historicdata.json",
+            {
+                "id": sensor_id,
+                "avg": max(60, int(avg or 60)),
+                "sdate": start.strftime("%Y-%m-%d-%H-%M-%S"),
+                "edate": end.strftime("%Y-%m-%d-%H-%M-%S"),
+                "usecaption": 1,
+            },
+            timeout=max(self.timeout, 30.0),
+        )
+        rows = data.get("histdata") or []
+        return [row for row in rows if isinstance(row, dict)]
 
     async def sensor(self, sensor_id: int) -> dict | None:
         data = await self._get(f"table.json", {"content": "sensors", "id": sensor_id, "count": 1})
