@@ -11,18 +11,24 @@
 {% if not queues %}
 <p class="error box">هیچ صفی برای شما تعریف نشده است. مدیر سامانه باید در «تنظیمات تیکت» یک صف به شما اختصاص دهد.</p>
 {% else %}
-<form method="post" action="/tickets" class="form">
+<form method="post" action="/tickets" class="form" enctype="multipart/form-data">
   <section class="panel">
     <h2>اطلاعات تیکت</h2>
     <div class="form-grid">
-      <label class="field wide">مشتری
-        <select name="customer_id" required>
+      <label class="field">مشتری
+        <select name="customer_id" id="ticket-customer" required>
           <option value="">— انتخاب مشتری —</option>
           {% for c in customers %}
           <option value="{{ c.id }}" {% if values.customer_id|string == c.id|string %}selected{% endif %}>
             {{ c.code }} — {{ c.display_name }}
           </option>
           {% endfor %}
+        </select>
+      </label>
+      <label class="field">سرویس مشتری (اختیاری)
+        <select name="service_id" id="ticket-service" data-services-map="customer-services" data-customer-select="ticket-customer">
+          <option value="">— بدون سرویس —</option>
+          {% if values.service_id %}<option value="{{ values.service_id }}" selected>{{ values.service_id }}</option>{% endif %}
         </select>
       </label>
       <label class="field">صف
@@ -43,8 +49,11 @@
       <label class="field wide">موضوع
         <input type="text" name="subject" value="{{ values.subject }}" required placeholder="مثلاً قطعی اینترنت مشتری">
       </label>
-      <label class="field wide">شرح
+      <label class="field wide">شرح (به‌عنوان اولین نظر تیکت نمایش داده می‌شود)
         <textarea name="description" rows="5" placeholder="توضیحات مشکل یا درخواست مشتری">{{ values.description }}</textarea>
+      </label>
+      <label class="field wide">فایل‌های ضمیمه (اختیاری، چند فایل مجاز است؛ حداکثر ۱۰ مگابایت برای هر فایل)
+        <input type="file" name="files" multiple>
       </label>
     </div>
   </section>
@@ -53,5 +62,7 @@
     <a class="btn-ghost" href="/tickets">انصراف</a>
   </div>
 </form>
+<script type="application/json" id="customer-services">{{ customer_services|tojson }}</script>
+<script src="/static/ip_manager.js"></script>
 {% endif %}
 {% endblock %}

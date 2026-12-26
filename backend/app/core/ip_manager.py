@@ -22,6 +22,11 @@ from ..models import (
 _MAP = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 PER_PAGE = 256
 
+RANGE_TYPE_LABELS = {
+    "private": "Private (خصوصی)",
+    "public": "Public (عمومی)",
+}
+
 # نقش‌های پیش‌فرض (اولین اجرا)؛ از تنظیمات مدیریت IP قابل تغییرند.
 DEFAULT_ROLES = [
     ("router2", "روتر 2"),
@@ -49,6 +54,15 @@ def normalize_ip(value: str) -> str:
         return str(ipaddress.ip_address(text))
     except ValueError:
         raise ValueError(f"آدرس «{text}» یک IP معتبر نیست") from None
+
+
+def _clean_range_type(value, default: str = "private") -> str:
+    value = clean(value).lower()
+    if not value:
+        return default
+    if value not in RANGE_TYPE_LABELS:
+        raise ValueError("نوع رنج باید public یا private باشد")
+    return value
 
 
 def parse_network(value: str) -> ipaddress.IPv4Network:
@@ -298,10 +312,12 @@ def create_ranges(
     notes: str = "",
     group_id: int = 0,
     service_id: int = 0,
+    range_type: str = "private",
 ) -> list[IPRange]:
     nets = parse_networks(text)
     group = _get_group(db, group_id)
     customer, service = _resolve_owner(db, customer_id, service_id)
+    range_type = _clean_range_type(range_type)
 
     for row in db.query(IPRange).all():
         existing = _network_of(row)
@@ -321,6 +337,7 @@ def create_ranges(
             group_id=group.id if group else None,
             customer_id=customer.id if customer else None,
             service_id=service.id if service else None,
+            range_type=range_type,
             notes=clean(notes),
         )
         db.add(row)
@@ -338,12 +355,15 @@ def update_range(
     notes: str = "",
     group_id: int = 0,
     service_id: int = 0,
+    range_type: str = "",
 ) -> IPRange:
     group = _get_group(db, group_id)
     customer, service = _resolve_owner(db, customer_id, service_id)
     row.group_id = group.id if group else None
     row.customer_id = customer.id if customer else None
     row.service_id = service.id if service else None
+    if clean(range_type):
+        row.range_type = _clean_range_type(range_type)
     row.notes = clean(notes)
     db.commit()
     db.refresh(row)
@@ -932,6 +952,30 @@ def service_ranges(db: Session, service_id: int) -> list[IPRange]:
     return rows
 
 
+def group_assignments_by_type(
+    assignments: list[IPAssignment], labels: dict[str, str]
+) -> dict:
+    """IPهای رنج‌های public به‌عنوان IP اینترنتی و IPهای private بر اساس نقش."""
+    public_ips: list[str] = []
+    private_roles: dict[str, list[str]] = {}
+    for item in assignments:
+        is_public = bool(item.range and item.range.range_type == "public")
+        if is_public:
+            public_ips.append(item.ip)
+        else:
+            label = labels.get(item.role, item.role) if item.role else "بدون نقش"
+            private_roles.setdefault(label, []).append(item.ip)
+    public_ips.sort(key=_ip_sort_key)
+    for ips in private_roles.values():
+        ips.sort(key=_ip_sort_key)
+    return {"public_ips": public_ips, "private_roles": private_roles}
+
+
+def service_ip_groups(db: Session, service_id: int) -> dict:
+    assignments = service_assignments(db, service_id)
+    return group_assignments_by_type(assignments, role_label_map(db))
+
+
 def customer_service_ip_map(
     db: Session, customer_id: int, services: list[Service]
 ) -> list[dict]:
@@ -962,18 +1006,26 @@ def customer_service_ip_map(
     assigns_by_service: dict[int, list[IPAssignment]] = {}
     for item in customer_assignments(db, customer_id):
         assigns_by_service.setdefault(item.service_id, []).append(item)
+    labels = role_label_map(db)
     result: list[dict] = []
     for service in services:
         svc_ranges = ranges_by_service.get(service.id, [])
         svc_subnets = subnets_by_service.get(service.id, [])
         svc_assigns = assigns_by_service.get(service.id, [])
         if svc_ranges or svc_subnets or svc_assigns:
+            grouped = group_assignments_by_type(svc_assigns, labels)
+            total_ips = sum(sub.total_ips for sub in svc_subnets) + sum(
+                1 for item in svc_assigns if not item.subnet_id
+            )
             result.append(
                 {
                     "service": service,
                     "ranges": svc_ranges,
                     "subnets": svc_subnets,
                     "assignments": svc_assigns,
+                    "total_ips": total_ips,
+                    "public_ips": grouped["public_ips"],
+                    "private_roles": grouped["private_roles"],
                 }
             )
     return result

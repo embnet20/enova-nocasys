@@ -19,6 +19,7 @@
     <div><span>آدرس شبکه</span><strong>{{ stats.network }}</strong></div>
     <div><span>برادکست</span><strong>{{ stats.broadcast }}</strong></div>
     <div><span>پیشوند</span><strong>/{{ stats.prefix }}</strong></div>
+    <div><span>نوع رنج</span><strong>{% if range_row.range_type == 'public' %}Public (عمومی){% else %}Private (خصوصی){% endif %}</strong></div>
     <div><span>ماسک شبکه</span><strong>{{ stats.netmask }}</strong></div>
     <div><span>کل آدرس‌ها</span><strong>{{ stats.total_addresses }}</strong></div>
     <div><span>IP قابل استفاده</span><strong>{{ stats.usable }}</strong></div>
@@ -36,6 +37,12 @@
     <summary><strong>ویرایش گروه، مالک رنج، سابنت سرویس و توضیح</strong></summary>
     <form method="post" action="/ip-manager/ranges/{{ range_row.id }}" class="form">
       <div class="form-grid">
+        <label class="field">نوع رنج
+          <select name="range_type">
+            <option value="private" {% if range_row.range_type != 'public' %}selected{% endif %}>Private (خصوصی)</option>
+            <option value="public" {% if range_row.range_type == 'public' %}selected{% endif %}>Public (عمومی)</option>
+          </select>
+        </label>
         <label class="field">گروه IP
           <select name="group_id" id="owner-group">
             <option value="">— بدون گروه —</option>

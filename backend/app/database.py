@@ -120,6 +120,17 @@ def _ensure_columns(conn) -> None:
             conn.execute(text("ALTER TABLE ip_ranges ADD COLUMN group_id INTEGER"))
         if "service_id" not in columns:
             conn.execute(text("ALTER TABLE ip_ranges ADD COLUMN service_id INTEGER"))
+        if "range_type" not in columns:
+            conn.execute(
+                text(
+                    "ALTER TABLE ip_ranges ADD COLUMN range_type VARCHAR(20) "
+                    "NOT NULL DEFAULT 'private'"
+                )
+            )
+    if "tickets" in tables:
+        columns = {column["name"] for column in inspector.get_columns("tickets")}
+        if "service_id" not in columns:
+            conn.execute(text("ALTER TABLE tickets ADD COLUMN service_id INTEGER"))
     if "ip_assignments" in tables:
         columns = {column["name"] for column in inspector.get_columns("ip_assignments")}
         if "subnet_id" not in columns:

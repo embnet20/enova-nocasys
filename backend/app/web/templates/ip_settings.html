@@ -17,6 +17,12 @@
       <label class="field wide">رنج‌های IP (هر خط یک رنج؛ مثلاً 10.20.30.0/24 — اگر پیشوند ننویسید /24 در نظر گرفته می‌شود)
         <textarea name="ranges" rows="3" required placeholder="10.20.30.0/24&#10;10.20.31.0/24"></textarea>
       </label>
+      <label class="field">نوع رنج
+        <select name="range_type">
+          <option value="private" selected>Private (خصوصی)</option>
+          <option value="public">Public (عمومی)</option>
+        </select>
+      </label>
       <label class="field">گروه IP
         <select name="group_id" id="range-group">
           <option value="">— بدون گروه —</option>

@@ -155,13 +155,21 @@ def update_service(
 ) -> Service:
     _apply(db, service, values)
     ips = parse_static_ips(static_ips_text)
+    existing = {row.ip: row for row in service.static_ips}
     if ips:
-        set_static_ips(service, ips)
         if not to_int(values.get("ip_count")):
             service.ip_count = len(ips)
     else:
-        service.static_ips.clear()
         service.ip_count = to_int(values.get("ip_count"))
+    # IPهای حذف‌شده را جدا کن و بعد از flush، IPهای جدید را اضافه کن؛
+    # وگرنه درج قبل از حذف با قید یکتای (service_id, ip) خطا می‌دهد.
+    for ip, row in list(existing.items()):
+        if ip not in ips:
+            service.static_ips.remove(row)
+    db.flush()
+    for ip in ips:
+        if ip not in existing:
+            service.static_ips.append(ServiceIP(ip=ip))
     db.commit()
     db.refresh(service)
     return service

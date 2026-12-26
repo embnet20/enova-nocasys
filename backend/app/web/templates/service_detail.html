@@ -63,7 +63,8 @@
 
 <section class="panel">
   <div class="panel-head">
-    <h2>سابنت‌ها و IPهای اختصاص‌یافته به این سرویس ({{ service_ip_ranges|length }} رنج، {{ service_ip_subnets|length }} سابنت، {{ service_ip_assignments|length }} IP)</h2>
+    {% set total_ip_count = (service_ip_subnets | sum(attribute='total_ips')) + (service_ip_assignments | selectattr('subnet_id', 'none') | list | length) %}
+    <h2>سابنت‌ها و IPهای اختصاص‌یافته به این سرویس ({{ service_ip_ranges|length }} رنج، {{ service_ip_subnets|length }} سابنت، {{ total_ip_count }} IP)</h2>
     {% if perms.get('ip_manager') %}<a class="btn-ghost" href="/ip-manager">مدیریت IP</a>{% endif %}
   </div>
   {% if not can_view_ips %}
@@ -80,13 +81,27 @@
     </div>
   </div>
   {% endif %}
+  {% if service_ip_groups.public_ips %}
+  <div style="margin-bottom: 8px;">
+    <span class="muted">IPهای اینترنتی (Public):</span>
+    {% for ip in service_ip_groups.public_ips %}<span class="chip"><code>{{ ip }}</code></span>{% endfor %}
+  </div>
+  {% endif %}
+  {% if service_ip_groups.private_roles %}
+  <div style="margin-bottom: 8px;">
+    <span class="muted">IPهای خصوصی (Private) بر اساس نقش:</span>
+    {% for role_label, ips in service_ip_groups.private_roles.items() %}
+    <div style="margin: 4px 0;"><span class="chip">{{ role_label }}</span> {% for ip in ips %}<span class="chip"><code>{{ ip }}</code></span>{% endfor %}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
   {% if service_ip_subnets %}
   <div style="margin-bottom: 12px;">
     <span class="muted">سابنت‌های اختصاص‌یافته (برای دیدن IPها و توضیحات کلیک کنید):</span>
     {% for s in service_ip_subnets %}
     <details class="group-box" style="margin: 6px 0;">
       <summary>
-        <code>{{ s.cidr }}</code> — {{ s.assignments|length }} IP
+        <code>{{ s.cidr }}</code> — {{ s.total_ips }} IP
         {% if s.range %} · رنج <code>{{ s.range.cidr }}</code>{% endif %}
         {% if s.note %} · {{ s.note }}{% endif %}
       </summary>

@@ -2,20 +2,27 @@
 from __future__ import annotations
 
 import datetime as dt
+import uuid
+from pathlib import Path
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..models import (
     Customer,
     Employee,
+    Service,
     Ticket,
+    TicketAttachment,
     TicketComment,
     TicketEvent,
     TicketQueue,
     TicketStatus,
     utcnow,
 )
+
+MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024  # حداکثر ۱۰ مگابایت برای هر فایل
 
 STATUS_COLORS = {
     "gray": "خاکستری",
@@ -35,10 +42,40 @@ DEFAULT_STATUSES = [
 
 EVENT_TITLES = {
     "created": "ایجاد تیکت",
-    "comment": "ثبت نظر",
+    "comment": "نظر",
     "queue": "تغییر صف",
     "status": "تغییر وضعیت",
 }
+
+
+def upload_root() -> Path:
+    return Path(settings.upload_dir)
+
+
+def save_attachment_bytes(
+    data: bytes, filename: str, content_type: str = ""
+) -> dict:
+    """ذخیرهٔ فایل ضمیمه روی دیسک با نام یکتا و برگرداندن اطلاعات آن."""
+    root = upload_root()
+    root.mkdir(parents=True, exist_ok=True)
+    name = Path((filename or "file").replace("\\", "/")).name.strip() or "file"
+    if len(name) > 200:
+        name = name[-200:]
+    ext = Path(name).suffix
+    if not ext or len(ext) > 12 or not all(ch.isalnum() or ch == "." for ch in ext):
+        ext = ""
+    stored = uuid.uuid4().hex + ext
+    (root / stored).write_bytes(data)
+    return {
+        "filename": name,
+        "stored_name": stored,
+        "content_type": (content_type or "").strip()[:150],
+        "size": len(data),
+    }
+
+
+def attachment_file_path(attachment: TicketAttachment) -> Path:
+    return upload_root() / attachment.stored_name
 
 
 def _ts(value: dt.datetime | None) -> dt.datetime:
@@ -156,12 +193,20 @@ def create_ticket(
     creator: Employee,
     subject: str,
     description: str,
+    service_id: int = 0,
+    attachments: list[dict] | None = None,
 ) -> Ticket:
     subject = (subject or "").strip()
     if not subject:
         raise ValueError("موضوع تیکت الزامی است")
+    service = None
+    if service_id:
+        service = db.get(Service, service_id)
+        if service is None or service.customer_id != customer.id:
+            raise ValueError("سرویس انتخاب‌شده متعلق به این مشتری نیست")
     ticket = Ticket(
         customer_id=customer.id,
+        service_id=service.id if service else None,
         queue_id=queue.id,
         status_id=status.id,
         created_by=creator.id,
@@ -177,30 +222,45 @@ def create_ticket(
             action="created",
             to_queue=queue.name,
             to_status=status.name,
-            note=(description or "").strip(),
         )
     )
+    for item in attachments or []:
+        db.add(
+            TicketAttachment(
+                ticket_id=ticket.id,
+                comment_id=None,
+                employee_id=creator.id,
+                **item,
+            )
+        )
     db.commit()
     db.refresh(ticket)
     return ticket
 
 
 def add_comment(
-    db: Session, ticket: Ticket, employee: Employee, body: str
+    db: Session,
+    ticket: Ticket,
+    employee: Employee,
+    body: str,
+    attachments: list[dict] | None = None,
 ) -> TicketComment:
     body = (body or "").strip()
-    if not body:
+    attachments = attachments or []
+    if not body and not attachments:
         raise ValueError("متن نظر الزامی است")
     comment = TicketComment(ticket_id=ticket.id, employee_id=employee.id, body=body)
     db.add(comment)
-    db.add(
-        TicketEvent(
-            ticket_id=ticket.id,
-            employee_id=employee.id,
-            action="comment",
-            note=body,
+    db.flush()
+    for item in attachments:
+        db.add(
+            TicketAttachment(
+                ticket_id=ticket.id,
+                comment_id=comment.id,
+                employee_id=employee.id,
+                **item,
+            )
         )
-    )
     ticket.updated_at = utcnow()
     db.commit()
     db.refresh(comment)
@@ -252,16 +312,15 @@ def change_status(
 
 
 def timeline(ticket: Ticket) -> list[dict]:
-    """ورک‌فلو تیکت: رویدادها و نظرها به ترتیب زمان."""
+    """ورک‌فلو تیکت: رویدادها و نظرها به ترتیب زمان (هر نظر فقط یک بار)."""
     items: list[dict] = []
     for event in ticket.events:
+        if event.action == "comment":
+            # نظرها از جدول نظرات نمایش داده می‌شوند تا تکراری نباشند.
+            continue
         detail = ""
         if event.action == "created":
             detail = f"صف: {event.to_queue} · وضعیت: {event.to_status}"
-            if event.note:
-                detail += f" · شرح: {event.note}"
-        elif event.action == "comment":
-            detail = event.note
         elif event.action == "queue":
             detail = f"از «{event.from_queue or '—'}» به «{event.to_queue or '—'}»"
         elif event.action == "status":
@@ -274,6 +333,17 @@ def timeline(ticket: Ticket) -> list[dict]:
                 "actor": employee_name(event.employee),
                 "created_at": event.created_at,
                 "order": event.id * 10,
+            }
+        )
+    if (ticket.description or "").strip():
+        items.append(
+            {
+                "kind": "comment",
+                "title": "نظر",
+                "detail": ticket.description,
+                "actor": employee_name(ticket.creator),
+                "created_at": ticket.created_at,
+                "order": -1,
             }
         )
     for comment in ticket.comments:

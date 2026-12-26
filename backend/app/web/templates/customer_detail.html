@@ -96,12 +96,26 @@
       سرویس
       {% if perms.get('services') %}<a href="{{ svc_base }}/{{ item.service.id }}"><code>{{ item.service.code }}</code></a>{% else %}<code>{{ item.service.code }}</code>{% endif %}
       {% if item.service.service_type %}<span class="muted"> — {{ item.service.service_type }}</span>{% endif %}
-      <span class="muted"> ({{ item.ranges|length }} رنج، {{ item.subnets|length }} سابنت، {{ item.assignments|length }} IP)</span>
+      <span class="muted"> ({{ item.ranges|length }} رنج، {{ item.subnets|length }} سابنت، {{ item.total_ips }} IP)</span>
     </h3>
     {% if item.ranges %}
     <div style="margin-bottom: 8px;">
       <span class="muted">رنج‌های اختصاص‌یافته:</span>
       {% for r in item.ranges %}<a class="chip" href="/ip-manager/ranges/{{ r.id }}"><code>{{ r.cidr }}</code>{% if r.group %} · {{ r.group.name }}{% endif %}</a>{% endfor %}
+    </div>
+    {% endif %}
+    {% if item.public_ips %}
+    <div style="margin-bottom: 8px;">
+      <span class="muted">IPهای اینترنتی (Public):</span>
+      {% for ip in item.public_ips %}<span class="chip"><code>{{ ip }}</code></span>{% endfor %}
+    </div>
+    {% endif %}
+    {% if item.private_roles %}
+    <div style="margin-bottom: 8px;">
+      <span class="muted">IPهای خصوصی (Private) بر اساس نقش:</span>
+      {% for role_label, ips in item.private_roles.items() %}
+      <div style="margin: 4px 0;"><span class="chip">{{ role_label }}</span> {% for ip in ips %}<span class="chip"><code>{{ ip }}</code></span>{% endfor %}</div>
+      {% endfor %}
     </div>
     {% endif %}
     {% if item.subnets %}
@@ -110,7 +124,7 @@
       {% for s in item.subnets %}
       <details class="group-box" style="margin: 6px 0;">
         <summary>
-          <code>{{ s.cidr }}</code> — {{ s.assignments|length }} IP
+          <code>{{ s.cidr }}</code> — {{ s.total_ips }} IP
           {% if s.range %} · رنج <code>{{ s.range.cidr }}</code>{% endif %}
           {% if s.note %} · {{ s.note }}{% endif %}
         </summary>

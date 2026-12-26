@@ -109,7 +109,7 @@
     {% if sec.rows %}
     <table>
       <thead>
-        <tr><th>رنج (CIDR)</th><th>شبکه</th><th>برادکست</th><th>قابل استفاده</th><th>اختصاص‌یافته</th><th>سابنت‌ها</th><th>آزاد</th><th>مشتری</th><th>سرویس</th><th>توضیح</th><th></th></tr>
+        <tr><th>رنج (CIDR)</th><th>نوع</th><th>شبکه</th><th>برادکست</th><th>قابل استفاده</th><th>اختصاص‌یافته</th><th>سابنت‌ها</th><th>آزاد</th><th>مشتری</th><th>سرویس</th><th>توضیح</th><th></th></tr>
       </thead>
       <tbody>
       {% for row in sec.rows %}
@@ -117,6 +117,7 @@
       {% set s = row.stats %}
         <tr>
           <td><a href="/ip-manager/ranges/{{ r.id }}"><code>{{ r.cidr }}</code></a></td>
+          <td><span class="chip">{{ 'Public' if r.range_type == 'public' else 'Private' }}</span></td>
           <td>{{ s.network }}</td>
           <td>{{ s.broadcast }}</td>
           <td>{{ s.usable }}</td>

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import ipaddress
 
 from sqlalchemy import (
     Boolean,
@@ -260,6 +261,9 @@ class IPRange(Base):
     service_id = Column(
         Integer, ForeignKey("services.id"), nullable=True, index=True
     )  # سرویس مشتری که این سابنت به آن اختصاص یافته (اختیاری)
+    range_type = Column(
+        String(20), nullable=False, default="private", server_default="private"
+    )  # public | private
     notes = Column(Text, default="")
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -316,6 +320,14 @@ class IPSubnet(Base):
         order_by="IPAssignment.id",
         passive_deletes=True,
     )
+
+    @property
+    def total_ips(self) -> int:
+        """تعداد کل آدرس‌های سابنت (مثلاً /29 = ۸)."""
+        try:
+            return ipaddress.ip_network(self.cidr, strict=False).num_addresses
+        except ValueError:
+            return 2 ** max(0, 32 - (self.prefix or 32))
 
 
 class IPAssignment(Base):
@@ -517,12 +529,16 @@ class Ticket(Base):
     created_by = Column(
         Integer, ForeignKey("employees.id"), nullable=True, index=True
     )
+    service_id = Column(
+        Integer, ForeignKey("services.id"), nullable=True, index=True
+    )  # سرویس مشتری (اختیاری)
     subject = Column(String(255), default="")
     description = Column(Text, default="")
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     customer = relationship("Customer", back_populates="tickets")
+    service = relationship("Service")
     queue = relationship("TicketQueue")
     status = relationship("TicketStatus")
     creator = relationship("Employee", foreign_keys=[created_by])
@@ -537,6 +553,12 @@ class Ticket(Base):
         back_populates="ticket",
         cascade="all, delete-orphan",
         order_by="TicketEvent.id",
+    )
+    attachments = relationship(
+        "TicketAttachment",
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+        order_by="TicketAttachment.id",
     )
 
 
@@ -556,6 +578,41 @@ class TicketComment(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
     ticket = relationship("Ticket", back_populates="comments")
+    employee = relationship("Employee")
+    attachments = relationship(
+        "TicketAttachment",
+        back_populates="comment",
+        cascade="all, delete-orphan",
+        order_by="TicketAttachment.id",
+    )
+
+
+class TicketAttachment(Base):
+    """فایل ضمیمهٔ تیکت یا نظر؛ comment_id خالی یعنی ضمیمهٔ شرح اولیهٔ تیکت."""
+
+    __tablename__ = "ticket_attachments"
+
+    id = Column(Integer, primary_key=True)
+    ticket_id = Column(
+        Integer, ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    comment_id = Column(
+        Integer,
+        ForeignKey("ticket_comments.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    employee_id = Column(
+        Integer, ForeignKey("employees.id"), nullable=True, index=True
+    )
+    filename = Column(String(255), nullable=False)
+    stored_name = Column(String(255), nullable=False)
+    content_type = Column(String(150), default="")
+    size = Column(Integer, default=0)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    ticket = relationship("Ticket", back_populates="attachments")
+    comment = relationship("TicketComment", back_populates="attachments")
     employee = relationship("Employee")
 
 

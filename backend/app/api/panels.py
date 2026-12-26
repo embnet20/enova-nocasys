@@ -538,6 +538,11 @@ async def admin_service_detail(
     service_ip_subnets = (
         ip_manager.service_subnets(db, service.id) if can_view_ips else []
     )
+    service_ip_groups = (
+        ip_manager.service_ip_groups(db, service.id)
+        if can_view_ips
+        else {"public_ips": [], "private_roles": {}}
+    )
     return templates.TemplateResponse(
         "service_detail.html",
         {
@@ -548,6 +553,7 @@ async def admin_service_detail(
             "service_ip_assignments": service_ip_assignments,
             "service_ip_ranges": service_ip_ranges,
             "service_ip_subnets": service_ip_subnets,
+            "service_ip_groups": service_ip_groups,
             "role_labels": ip_manager.role_label_map(db),
             "can_view_ips": can_view_ips,
             "saved": saved,
@@ -903,6 +909,11 @@ async def agent_service_detail(
     service_ip_subnets = (
         ip_manager.service_subnets(db, service.id) if can_view_ips else []
     )
+    service_ip_groups = (
+        ip_manager.service_ip_groups(db, service.id)
+        if can_view_ips
+        else {"public_ips": [], "private_roles": {}}
+    )
     return templates.TemplateResponse(
         "service_detail.html",
         {
@@ -913,6 +924,7 @@ async def agent_service_detail(
             "service_ip_assignments": service_ip_assignments,
             "service_ip_ranges": service_ip_ranges,
             "service_ip_subnets": service_ip_subnets,
+            "service_ip_groups": service_ip_groups,
             "role_labels": ip_manager.role_label_map(db),
             "can_view_ips": can_view_ips,
             "saved": saved,

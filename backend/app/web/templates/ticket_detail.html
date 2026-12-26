@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}تیکت #{{ ticket.id }} — {{ SITE_NAME }}{% endblock %}
 {% block content %}
+{% set svc_base = '/admin/services' if perms.get('services') == 'write' else '/agent/services' %}
 {% if saved %}<p class="ok box">تغییرات تیکت ذخیره شد.</p>{% endif %}
 {% if error %}<p class="error box">{{ error }}</p>{% endif %}
 
@@ -18,6 +19,11 @@
       {% set cust_base = '/admin/customers' if perms.get('customers') == 'write' else '/agent/customers' %}
       <a href="{{ cust_base }}/{{ ticket.customer_id }}">{{ ticket.customer.display_name if ticket.customer else '—' }}</a>
       {% else %}{{ ticket.customer.display_name if ticket.customer else '—' }}{% endif %}
+    </strong></div>
+    <div><span>سرویس</span><strong>
+      {% if ticket.service %}
+        {% if perms.get('services') %}<a href="{{ svc_base }}/{{ ticket.service_id }}"><code>{{ ticket.service.code }}</code></a>{% else %}<code>{{ ticket.service.code }}</code>{% endif %}
+      {% else %}—{% endif %}
     </strong></div>
     <div><span>صف</span><strong>{{ ticket.queue.name if ticket.queue else '—' }}</strong></div>
     <div><span>وضعیت</span><strong>{% if ticket.status %}<span class="pill pill-{{ ticket.status.color }}">{{ ticket.status.name }}</span>{% else %}—{% endif %}</strong></div>
@@ -61,10 +67,13 @@
 
 <section class="panel">
   <h2>ثبت نظر</h2>
-  <form method="post" action="/tickets/{{ ticket.id }}/comment" class="form">
+  <form method="post" action="/tickets/{{ ticket.id }}/comment" class="form" enctype="multipart/form-data">
     <div class="form-grid">
       <label class="field wide">نظر کارمند
-        <textarea name="body" rows="4" required placeholder="نظر یا نتیجهٔ بررسی خود را بنویسید…"></textarea>
+        <textarea name="body" rows="4" placeholder="نظر یا نتیجهٔ بررسی خود را بنویسید…"></textarea>
+      </label>
+      <label class="field wide">فایل‌های ضمیمه (اختیاری، چند فایل مجاز است؛ حداکثر ۱۰ مگابایت برای هر فایل)
+        <input type="file" name="files" multiple>
       </label>
     </div>
     <div class="form-actions">
@@ -77,16 +86,40 @@
 {% endif %}
 
 <section class="panel">
-  <h2>نظرها ({{ ticket.comments|length }})</h2>
-  {% if ticket.comments %}
+  <h2>نظرها ({{ (ticket.comments|length) + (1 if ticket.description else 0) }})</h2>
+  {% set init_attachments = ticket.attachments | selectattr('comment_id', 'none') | list %}
+  {% if ticket.description or ticket.comments %}
   <div class="comments">
+    {% if ticket.description %}
+    <div class="comment">
+      <div class="comment-meta">
+        <strong>{{ ticket.creator.full_name or ticket.creator.username if ticket.creator else '—' }}</strong>
+        <span class="muted">{{ ticket.created_at|jalali_datetime }} · شرح اولیه</span>
+      </div>
+      <div class="msg-body">{{ ticket.description }}</div>
+      {% if init_attachments %}
+      <div style="margin-top:6px;">
+        {% for att in init_attachments %}
+        <a class="chip" href="/tickets/attachments/{{ att.id }}">📎 {{ att.filename }} ({{ (att.size / 1024)|round(0)|int }} KB)</a>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
     {% for c in ticket.comments %}
     <div class="comment">
       <div class="comment-meta">
         <strong>{{ c.employee.full_name or c.employee.username if c.employee else '—' }}</strong>
         <span class="muted">{{ c.created_at|jalali_datetime }}</span>
       </div>
-      <div class="msg-body">{{ c.body }}</div>
+      {% if c.body %}<div class="msg-body">{{ c.body }}</div>{% endif %}
+      {% if c.attachments %}
+      <div style="margin-top:6px;">
+        {% for att in c.attachments %}
+        <a class="chip" href="/tickets/attachments/{{ att.id }}">📎 {{ att.filename }} ({{ (att.size / 1024)|round(0)|int }} KB)</a>
+        {% endfor %}
+      </div>
+      {% endif %}
     </div>
     {% endfor %}
   </div>

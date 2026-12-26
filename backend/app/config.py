@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     postgres_password: str = "noc"
 
     # ---- Web ----
+    upload_dir: str = "/app/data/uploads"  # مسیر ذخیرهٔ فایل‌های ضمیمهٔ تیکت‌ها
     web_host: str = "0.0.0.0"
     web_port: int = 8000
     secret_key: str = "change-me-secret"

@@ -22,6 +22,8 @@ services:
       POSTGRES_HOST: postgres
     ports:
       - "${WEB_PORT:-8000}:8000"
+    volumes:
+      - app_data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -29,3 +31,4 @@ services:
 
 volumes:
   postgres_data:
+  app_data:

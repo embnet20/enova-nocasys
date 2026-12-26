@@ -3,17 +3,19 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from ..core import permissions, tickets as tickets_core
+from ..core import ip_manager, permissions, tickets as tickets_core
 from ..database import get_db
 from ..models import (
     Customer,
     Employee,
+    Service,
     Ticket,
+    TicketAttachment,
     TicketQueue,
     TicketStatus,
 )
@@ -26,6 +28,26 @@ def _can_write(user: Employee) -> bool:
     return permissions.has_permission(user, "tickets", "write")
 
 
+async def _collect_attachments(files: list[UploadFile] | None) -> list[dict]:
+    """خواندن فایل‌های ارسالی و ذخیرهٔ آن‌ها روی دیسک."""
+    raw: list[tuple[str, str, bytes]] = []
+    for upload in files or []:
+        if upload is None or not upload.filename:
+            continue
+        data = await upload.read()
+        if not data:
+            continue
+        if len(data) > tickets_core.MAX_ATTACHMENT_SIZE:
+            raise ValueError(
+                f"حجم فایل «{upload.filename}» بیشتر از ۱۰ مگابایت است"
+            )
+        raw.append((upload.filename, upload.content_type or "", data))
+    return [
+        tickets_core.save_attachment_bytes(data, filename, content_type)
+        for filename, content_type, data in raw
+    ]
+
+
 def _form_context(
     db: Session,
     request: Request,
@@ -36,6 +58,7 @@ def _form_context(
     return {
         "request": request,
         "customers": db.query(Customer).order_by(Customer.code).limit(2000).all(),
+        "customer_services": ip_manager.customer_services_payload(db),
         "queues": tickets_core.accessible_queues(db, user, active_only=True),
         "statuses": tickets_core.statuses(db),
         "values": values,
@@ -123,6 +146,7 @@ async def ticket_new(
     default = tickets_core.default_status(db)
     values = {
         "customer_id": customer_id or "",
+        "service_id": "",
         "queue_id": queue_id or "",
         "status_id": default.id if default else "",
         "subject": "",
@@ -137,15 +161,18 @@ async def ticket_new(
 async def ticket_create(
     request: Request,
     customer_id: int = Form(0),
+    service_id: int = Form(0),
     queue_id: int = Form(0),
     status_id: int = Form(0),
     subject: str = Form(""),
     description: str = Form(""),
+    files: list[UploadFile] = File(default=[]),
     db: Session = Depends(get_db),
     user: Employee = Depends(require_permission("tickets", "write")),
 ):
     values = {
         "customer_id": customer_id or "",
+        "service_id": service_id or "",
         "queue_id": queue_id or "",
         "status_id": status_id or "",
         "subject": subject,
@@ -164,6 +191,10 @@ async def ticket_create(
 
     if customer is None:
         return fail("مشتری انتخاب‌شده معتبر نیست.")
+    if service_id:
+        service = db.get(Service, service_id)
+        if service is None or service.customer_id != customer.id:
+            return fail("سرویس انتخاب‌شده متعلق به این مشتری نیست.")
     allowed_queue_ids = {
         row.id for row in tickets_core.accessible_queues(db, user, active_only=True)
     }
@@ -172,12 +203,44 @@ async def ticket_create(
     if status is None:
         return fail("وضعیت انتخاب‌شده معتبر نیست.")
     try:
+        attachments = await _collect_attachments(files)
         ticket = tickets_core.create_ticket(
-            db, customer, queue, status, user, subject, description
+            db,
+            customer,
+            queue,
+            status,
+            user,
+            subject,
+            description,
+            service_id=service_id,
+            attachments=attachments,
         )
     except ValueError as exc:
         return fail(str(exc))
     return RedirectResponse(f"/tickets/{ticket.id}?saved=1", status_code=303)
+
+
+# ---------- پیوست‌ها ----------
+@router.get("/tickets/attachments/{aid}")
+async def ticket_attachment_download(
+    aid: int,
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_permission("tickets", "read")),
+):
+    attachment = db.get(TicketAttachment, aid)
+    if attachment is None:
+        raise HTTPException(404)
+    ticket = db.get(Ticket, attachment.ticket_id)
+    if ticket is None or not tickets_core.can_access_ticket(db, ticket, user):
+        raise HTTPException(403, detail="شما به این تیکت دسترسی ندارید")
+    path = tickets_core.attachment_file_path(attachment)
+    if not path.is_file():
+        raise HTTPException(404, detail="فایل ضمیمه پیدا نشد")
+    return FileResponse(
+        path,
+        media_type=attachment.content_type or "application/octet-stream",
+        filename=attachment.filename,
+    )
 
 
 # ---------- جزئیات و ورک‌فلو ----------
@@ -201,12 +264,14 @@ async def ticket_detail(
 async def ticket_comment(
     tid: int,
     body: str = Form(""),
+    files: list[UploadFile] = File(default=[]),
     db: Session = Depends(get_db),
     user: Employee = Depends(require_permission("tickets", "write")),
 ):
     ticket = _load_ticket(db, tid, user)
     try:
-        tickets_core.add_comment(db, ticket, user, body)
+        attachments = await _collect_attachments(files)
+        tickets_core.add_comment(db, ticket, user, body, attachments=attachments)
     except ValueError as exc:
         return RedirectResponse(
             f"/tickets/{tid}?error={quote(str(exc))}", status_code=303

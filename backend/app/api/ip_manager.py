@@ -222,6 +222,7 @@ async def ip_range_create(
             notes=str(form.get("notes", "")),
             group_id=_to_int(form.get("group_id")),
             service_id=_to_int(form.get("service_id")),
+            range_type=str(form.get("range_type", "private")),
         )
     except ValueError as exc:
         return _redirect(base, error=str(exc))
@@ -293,6 +294,7 @@ async def ip_range_update(
     notes: str = Form(""),
     group_id: int = Form(0),
     service_id: int = Form(0),
+    range_type: str = Form(""),
     db: Session = Depends(get_db),
     user: Employee = Depends(require_permission("ip_manager", "write")),
 ):
@@ -307,6 +309,7 @@ async def ip_range_update(
             notes=notes,
             group_id=group_id,
             service_id=service_id,
+            range_type=range_type,
         )
     except ValueError as exc:
         return _range_redirect(rid, error=str(exc))
