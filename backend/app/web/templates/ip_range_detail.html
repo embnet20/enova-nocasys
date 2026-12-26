@@ -22,7 +22,7 @@
     <div><span>نوع رنج</span><strong>{% if range_row.range_type == 'public' %}Public (عمومی){% else %}Private (خصوصی){% endif %}</strong></div>
     <div><span>ماسک شبکه</span><strong>{{ stats.netmask }}</strong></div>
     <div><span>کل آدرس‌ها</span><strong>{{ stats.total_addresses }}</strong></div>
-    <div><span>IP قابل استفاده</span><strong>{{ stats.usable }}</strong></div>
+    <div><span>تعداد کل IP</span><strong>{{ stats.usable }}</strong></div>
     <div><span>اختصاص‌یافته (شامل کل سابنت‌ها)</span><strong>{{ stats.assigned }}</strong></div>
     <div><span>IPهای خالی</span><strong>{{ stats.free }}</strong></div>
     <div><span>سابنت‌های اختصاص‌یافته</span><strong>{{ stats.subnets }}</strong></div>
@@ -108,7 +108,7 @@
       <label class="field">سابنت آزاد
         <select name="subnet_cidr" id="subnet-cidr" required>
           {% for c in subnet_candidates %}
-          <option value="{{ c.cidr }}">{{ c.cidr }} — {{ c.ip_count }} IP قابل استفاده</option>
+          <option value="{{ c.cidr }}">{{ c.cidr }} — {{ c.ip_count }} IP</option>
           {% endfor %}
         </select>
       </label>
@@ -163,7 +163,7 @@
         <td>{% if s.service %}{% if perms.get('services') %}<a href="{{ svc_base }}/{{ s.service_id }}"><code>{{ s.service.code }}</code></a>{% else %}<code>{{ s.service.code }}</code>{% endif %}{% else %}—{% endif %}</td>
         <td>
           <details>
-            <summary>{{ s.assignments|length }} IP</summary>
+            <summary>{{ s.total_ips }} IP</summary>
             {% for a in s.assignments %}
             <div style="margin:4px 0;"><code>{{ a.ip }}</code> · {{ role_labels.get(a.role, a.role) if a.role else 'بدون نقش' }}{% if a.note %} · {{ a.note }}{% endif %}</div>
             {% endfor %}
@@ -280,6 +280,69 @@
                   <td>
                     {% if a %}<span class="chip">{{ role_labels.get(a.role, a.role) if a.role else 'بدون نقش' }}</span>
                     {% else %}<span class="muted">شبکه/برادکست سابنت</span>{% endif %}
+                  </td>
+                  <td>{{ a.note if a and a.note else '—' }}</td>
+                  {% if can_write %}
+                  <td class="actions">
+                    {% if a %}
+                    <form method="post" action="/ip-manager/assignments/{{ a.id }}/role" style="display:inline-flex; gap:6px; align-items:center;">
+                      <select name="role" style="width:auto;">
+                        {% if a.role and a.role not in role_codes %}
+                        <option value="{{ a.role }}" selected>{{ role_labels.get(a.role, a.role) }}</option>
+                        {% endif %}
+                        <option value="" {% if not a.role %}selected{% endif %}>— بدون نقش —</option>
+                        {% for r in roles %}
+                        <option value="{{ r.code }}" {% if a.role == r.code %}selected{% endif %}>{{ r.label }}</option>
+                        {% endfor %}
+                      </select>
+                      <input type="text" name="note" value="{{ a.note or '' }}" placeholder="توضیح" style="width:120px;">
+                      <button type="submit" class="btn-ghost">ذخیره</button>
+                    </form>
+                    <form method="post" action="/ip-manager/assignments/{{ a.id }}/delete" style="display:inline;" onsubmit="return confirm('این IP آزاد شود؟');">
+                      <button type="submit" class="btn-danger">آزادسازی</button>
+                    </form>
+                    {% else %}—{% endif %}
+                  </td>
+                  {% endif %}
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </details>
+        </td>
+      </tr>
+    {% elif row.type == 'group' %}
+      <tr>
+        {% if can_write %}<td>—</td>{% endif %}
+        <td colspan="{{ 8 if can_write else 7 }}">
+          <details>
+            <summary>
+              <code>{{ row.start }}</code> تا <code>{{ row.end }}</code>
+              {% if row.kind == 'free' %}<span class="badge badge-on">آزاد</span>
+              {% else %}<span class="badge badge-legal">اختصاص‌یافته</span>{% endif %}
+              <span class="chip">{{ row.count }} IP</span>
+              {% if row.customer %} · مشتری: {% if perms.get('customers') %}<a href="{{ cust_base }}/{{ row.customer.id }}">{{ row.customer.display_name }}</a>{% else %}{{ row.customer.display_name }}{% endif %}{% endif %}
+              {% if row.service %} · سرویس: {% if perms.get('services') %}<a href="{{ svc_base }}/{{ row.service.id }}"><code>{{ row.service.code }}</code></a>{% else %}<code>{{ row.service.code }}</code>{% endif %}{% endif %}
+            </summary>
+            <table style="margin-top: 8px;">
+              <thead>
+                <tr>{% if can_write %}<th>انتخاب</th>{% endif %}<th>IP</th><th>وضعیت</th><th>نقش</th><th>توضیح</th>{% if can_write %}<th>عملیات</th>{% endif %}</tr>
+              </thead>
+              <tbody>
+              {% for ch in row.children %}
+              {% set a = ch.assignment %}
+                <tr>
+                  {% if can_write %}
+                  <td>{% if a is none %}<input type="checkbox" name="ips" value="{{ ch.ip }}" form="assign-form">{% else %}—{% endif %}</td>
+                  {% endif %}
+                  <td><code>{{ ch.ip }}</code></td>
+                  <td>
+                    {% if a %}<span class="badge badge-legal">اختصاص‌یافته</span>
+                    {% else %}<span class="badge badge-on">آزاد</span>{% endif %}
+                  </td>
+                  <td>
+                    {% if a %}<span class="chip">{{ role_labels.get(a.role, a.role) if a.role else 'بدون نقش' }}</span>
+                    {% else %}—{% endif %}
                   </td>
                   <td>{{ a.note if a and a.note else '—' }}</td>
                   {% if can_write %}

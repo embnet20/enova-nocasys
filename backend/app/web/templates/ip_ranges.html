@@ -15,7 +15,7 @@
   <h2>خلاصه</h2>
   <div class="detail-grid">
     <div><span>تعداد رنج‌ها</span><strong>{{ totals.ranges }}</strong></div>
-    <div><span>کل IPهای قابل استفاده</span><strong>{{ totals.usable }}</strong></div>
+    <div><span>کل IPها</span><strong>{{ totals.usable }}</strong></div>
     <div><span>اختصاص‌یافته</span><strong>{{ totals.assigned }}</strong></div>
     <div><span>آزاد</span><strong>{{ totals.free }}</strong></div>
   </div>
@@ -109,7 +109,7 @@
     {% if sec.rows %}
     <table>
       <thead>
-        <tr><th>رنج (CIDR)</th><th>نوع</th><th>شبکه</th><th>برادکست</th><th>قابل استفاده</th><th>اختصاص‌یافته</th><th>سابنت‌ها</th><th>آزاد</th><th>مشتری</th><th>سرویس</th><th>توضیح</th><th></th></tr>
+        <tr><th>رنج (CIDR)</th><th>نوع</th><th>شبکه</th><th>برادکست</th><th>تعداد IP</th><th>اختصاص‌یافته</th><th>سابنت‌ها</th><th>آزاد</th><th>مشتری</th><th>سرویس</th><th>توضیح</th><th></th></tr>
       </thead>
       <tbody>
       {% for row in sec.rows %}

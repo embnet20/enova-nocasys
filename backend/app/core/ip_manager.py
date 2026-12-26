@@ -542,7 +542,8 @@ def free_subnets(
                 "broadcast": str(sub.broadcast_address),
                 "prefix": sub.prefixlen,
                 "ips": ips,
-                "ip_count": len(ips),
+                # تعداد کل آدرس‌های سابنت (مثلاً /29 = ۸) برای نمایش
+                "ip_count": sub.num_addresses,
             }
         )
         if limit is not None and len(result) >= limit:
@@ -752,8 +753,62 @@ def list_hosts(
     end = base + total_addresses - 1
     addr_int = base
     sub_index = 0
+    free_run: list[dict] = []
+    assigned_run: list[dict] = []
+    assigned_key = None
+
+    def flush_free() -> None:
+        if not free_run:
+            return
+        if status != "assigned":
+            parts: list[str] = []
+            for ch in free_run:
+                parts.extend([ch["ip"], "آزاد"])
+            if matches(parts):
+                matched.append(
+                    {
+                        "type": "group",
+                        "kind": "free",
+                        "start": free_run[0]["ip"],
+                        "end": free_run[-1]["ip"],
+                        "count": len(free_run),
+                        "customer": None,
+                        "service": None,
+                        "children": list(free_run),
+                    }
+                )
+        free_run.clear()
+
+    def flush_assigned() -> None:
+        nonlocal assigned_key
+        if not assigned_run:
+            assigned_key = None
+            return
+        if status != "free":
+            parts = []
+            for ch in assigned_run:
+                parts.extend(assignment_parts(ch["assignment"]))
+            if matches(parts):
+                first = assigned_run[0]["assignment"]
+                matched.append(
+                    {
+                        "type": "group",
+                        "kind": "assigned",
+                        "start": assigned_run[0]["ip"],
+                        "end": assigned_run[-1]["ip"],
+                        "count": len(assigned_run),
+                        "customer": first.customer,
+                        "service": first.service,
+                        "children": list(assigned_run),
+                    }
+                )
+        assigned_run.clear()
+        assigned_key = None
+
     while addr_int <= end:
         if sub_index < len(parsed_subnets) and parsed_subnets[sub_index][0] == addr_int:
+            flush_free()
+            flush_assigned()
             _, sub_row, sub_net = parsed_subnets[sub_index]
             sub_index += 1
             children: list[dict] = []
@@ -792,35 +847,51 @@ def list_hosts(
         addr_int += 1
         assignment = assigned.get(ip)
         if assignment is not None and assignment.subnet_id:
+            flush_free()
+            flush_assigned()
             continue
         reserved_sub = reserved.get(ip)
-        if status == "free" and (assignment is not None or reserved_sub is not None):
+        if assignment is None and reserved_sub is None:
+            # IP آزاد: ردیف‌های آزاد پشت‌سرهم در یک ردیف تجمیعی نمایش داده می‌شوند.
+            flush_assigned()
+            free_run.append({"ip": ip, "assignment": None})
             continue
-        if status == "assigned" and assignment is None:
+        if assignment is None:
+            # رزرو شبکه/برادکست سابنت
+            flush_free()
+            flush_assigned()
+            if status in ("free", "assigned"):
+                continue
+            parts = [
+                ip,
+                reserved_sub.cidr,
+                reserved_sub.customer.display_name if reserved_sub.customer else "",
+                reserved_sub.service.code if reserved_sub.service else "",
+                "رزرو",
+            ]
+            if matches(parts):
+                matched.append(
+                    {
+                        "type": "ip",
+                        "ip": ip,
+                        "assignment": None,
+                        "reserved_subnet": reserved_sub,
+                    }
+                )
             continue
-        parts = [ip]
-        if assignment is not None:
-            parts = assignment_parts(assignment)
-        elif reserved_sub is not None:
-            parts.extend(
-                [
-                    reserved_sub.cidr,
-                    reserved_sub.customer.display_name
-                    if reserved_sub.customer
-                    else "",
-                    reserved_sub.service.code if reserved_sub.service else "",
-                ]
-            )
-        if not matches(parts):
+        # IP اختصاص‌یافته: ردیف‌های پشت‌سرهم با همان مشتری و سرویس تجمیع می‌شوند.
+        flush_free()
+        if status == "free":
             continue
-        matched.append(
-            {
-                "type": "ip",
-                "ip": ip,
-                "assignment": assignment,
-                "reserved_subnet": reserved_sub,
-            }
-        )
+        key = (assignment.customer_id, assignment.service_id)
+        if assigned_run and key != assigned_key:
+            flush_assigned()
+        if not assigned_run:
+            assigned_key = key
+        assigned_run.append({"ip": ip, "assignment": assignment})
+
+    flush_free()
+    flush_assigned()
 
     total = len(matched)
     pages = max(1, math.ceil(total / per_page)) if total else 1
