@@ -138,19 +138,25 @@ def default_status(db: Session) -> TicketStatus | None:
     return rows[0] if rows else None
 
 
-def accessible_queues(
-    db: Session, user: Employee, active_only: bool = False
-) -> list[TicketQueue]:
+def all_queues(db: Session, active_only: bool = False) -> list[TicketQueue]:
+    """همهٔ صف‌های سامانه (برای مقصد انتقال تیکت)."""
     query = db.query(TicketQueue)
     if active_only:
         query = query.filter(TicketQueue.active.is_(True))
+    return query.order_by(TicketQueue.id).all()
+
+
+def accessible_queues(
+    db: Session, user: Employee, active_only: bool = False
+) -> list[TicketQueue]:
     if user.role == "admin":
-        return query.order_by(TicketQueue.id).all()
-    return (
-        query.filter(TicketQueue.members.any(Employee.id == user.id))
-        .order_by(TicketQueue.id)
-        .all()
+        return all_queues(db, active_only=active_only)
+    query = db.query(TicketQueue).filter(
+        TicketQueue.members.any(Employee.id == user.id)
     )
+    if active_only:
+        query = query.filter(TicketQueue.active.is_(True))
+    return query.order_by(TicketQueue.id).all()
 
 
 def can_access_ticket(db: Session, ticket: Ticket, user: Employee) -> bool:
@@ -272,6 +278,8 @@ def move_queue(
 ) -> Ticket:
     if ticket.queue_id == queue.id:
         raise ValueError("تیکت هم‌اکنون در همین صف است")
+    if not queue.active:
+        raise ValueError("صف انتخاب‌شده غیرفعال است.")
     old_name = ticket.queue.name if ticket.queue else ""
     ticket.queue_id = queue.id
     ticket.updated_at = utcnow()

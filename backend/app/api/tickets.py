@@ -74,9 +74,10 @@ def _detail_context(
     saved: str = "",
     error: str = "",
 ) -> dict:
+    # مقصد انتقال می‌تواند هر صف فعال سامانه باشد، نه فقط صف‌های عضو کاربر.
     move_queues = [
         queue
-        for queue in tickets_core.accessible_queues(db, user, active_only=True)
+        for queue in tickets_core.all_queues(db, active_only=True)
         if queue.id != ticket.queue_id
     ]
     return {
@@ -288,9 +289,7 @@ async def ticket_move(
 ):
     ticket = _load_ticket(db, tid, user)
     queue = db.get(TicketQueue, queue_id) if queue_id else None
-    allowed_ids = {
-        row.id for row in tickets_core.accessible_queues(db, user, active_only=True)
-    }
+    allowed_ids = {row.id for row in tickets_core.all_queues(db, active_only=True)}
     if queue is None or queue.id not in allowed_ids:
         return RedirectResponse(
             f"/tickets/{tid}?error={quote('صف انتخاب‌شده برای شما قابل دسترسی نیست.')}",
