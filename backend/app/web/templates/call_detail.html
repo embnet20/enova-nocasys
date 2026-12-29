@@ -145,15 +145,47 @@
   <h2>ثبت تماس و درخواست پشتیبانی</h2>
   <form method="post" action="/calls/{{ call.id }}/finish" class="form">
     <div class="form-grid">
-      <label class="field wide">سرویس مشتری
-        <select name="service_id" {% if not customer or not services %}disabled{% endif %}>
-          <option value="">— بدون سرویس —</option>
+      <div class="field wide">سرویس مشتری
+        {% if customer and services %}
+        {% if call.service_id %}<p class="muted">سرویس پیش‌فرض بر اساس شماره تماس رابط سرویس انتخاب شده است؛ می‌توانید سرویس دیگری هم انتخاب کنید.</p>{% endif %}
+        <div class="service-pick-list">
           {% for s in services %}
-          <option value="{{ s.id }}">{{ s.code }}{% if s.service_type %} — {{ s.service_type }}{% endif %}{% if s.station_ip %} · ST: {{ s.station_ip }}{% endif %}{% if s.ap_ip %} · AP: {{ s.ap_ip }}{% endif %}</option>
+          <label class="service-pick {{ 'is-default' if call.service_id == s.id else '' }}">
+            <input type="radio" name="service_id" value="{{ s.id }}" {% if call.service_id == s.id %}checked{% endif %}>
+            <div class="service-pick-body">
+              <div class="service-pick-head">
+                <strong><code>{{ s.code }}</code></strong>
+                {% if s.service_type %}<span class="chip">{{ s.service_type }}</span>{% endif %}
+                {% if s.bandwidth_mbps %}<span class="chip">{{ s.bandwidth_mbps }} مگ</span>{% endif %}
+                {% if call.service_id == s.id %}<span class="pill pill-green">پیش‌فرض</span>{% endif %}
+              </div>
+              <div class="service-pick-info">
+                {% if s.medium %}<span>بستر: {{ s.medium }}</span>{% endif %}
+                {% if s.station_ip %}<span>IP Station: <code>{{ s.station_ip }}</code></span>{% endif %}
+                {% if s.ap_ip %}<span>IP AP: <code>{{ s.ap_ip }}</code></span>{% endif %}
+                {% if s.radio_model %}<span>رادیو: {{ s.radio_model }}</span>{% endif %}
+                {% if s.static_ip_list %}<span>IP استاتیک: {{ s.static_ip_list|join('، ') }}</span>{% endif %}
+                {% if s.contacts %}<span>رابط‌ها: {% for c in s.contacts %}{{ c.name or '—' }}{% if c.phone %} ({{ c.phone }}){% endif %}{% if not loop.last %}، {% endif %}{% endfor %}</span>{% endif %}
+                {% if s.pop_site %}<span>پاپ سایت: {{ s.pop_site.name }}</span>{% endif %}
+                {% if s.address %}<span>آدرس: {{ s.address }}</span>{% endif %}
+              </div>
+            </div>
+          </label>
           {% endfor %}
-        </select>
-        {% if not customer %}<span class="muted">برای انتخاب سرویس، ابتدا مشتری را انتخاب کنید.</span>{% elif not services %}<span class="muted">این مشتری سرویسی ندارد؛ فقط ثبت خلاصهٔ تماس ممکن است.</span>{% endif %}
-      </label>
+          <label class="service-pick">
+            <input type="radio" name="service_id" value="" {% if not call.service_id %}checked{% endif %}>
+            <div class="service-pick-body">
+              <div class="service-pick-head"><strong>بدون سرویس</strong></div>
+              <div class="service-pick-info"><span>ثبت تماس فقط با خلاصهٔ مکالمه</span></div>
+            </div>
+          </label>
+        </div>
+        {% elif not customer %}
+        <p class="muted">برای انتخاب سرویس، ابتدا مشتری را انتخاب کنید.</p>
+        {% else %}
+        <p class="muted">این مشتری سرویسی ندارد؛ فقط ثبت خلاصهٔ تماس ممکن است.</p>
+        {% endif %}
+      </div>
       <label class="field wide">خلاصهٔ مکالمه / توضیح تماس (چند جمله)
         <textarea name="summary" rows="4" required placeholder="چند جمله دربارهٔ تماس، خواستهٔ مشتری و نتیجهٔ گفتگو">{{ call.summary }}</textarea>
       </label>

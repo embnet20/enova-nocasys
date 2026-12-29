@@ -7,6 +7,7 @@
 <div class="page-head">
   <h1>پروفایل من</h1>
   <span class="muted">{{ profile_user.full_name or profile_user.username }} · {{ user_label }}</span>
+  <a class="btn" href="/calls/manual">ثبت تماس مشتری</a>
   <a class="btn-ghost" href="/calls">فهرست و گزارش تماس‌ها</a>
 </div>
 
@@ -30,45 +31,6 @@
   {% if profile_user.role != 'admin' and not call_queue %}
   <p class="muted">برای اینکه پاپ‌آپ تماس‌های صف شما نمایش داده شود، مدیر سامانه باید در «تنظیمات تماس» صف را بسازد و در «گروه‌ها» آن را به گروه کاربری شما اختصاص دهد.</p>
   {% endif %}
-</section>
-
-<section class="panel">
-  <h2>ثبت تماس بدون درخواست پشتیبانی</h2>
-  <p class="muted">
-    اگر تماس تلفنی را پاسخ داده‌اید و فقط می‌خواهید شمارهٔ تماس‌گیرنده، مشتری/سرویس و خلاصهٔ مکالمه ثبت شود
-    (بدون ساخت درخواست پشتیبانی)، از این فرم استفاده کنید. تماس در تاریخچهٔ شما و گزارش تماس‌ها ذخیره می‌شود.
-  </p>
-  <form method="post" action="/profile/calls" class="form">
-    <div class="form-grid">
-      <label class="field">شماره تماس‌گیرنده (اختیاری)
-        <input type="text" name="caller" inputmode="tel" placeholder="مثلاً 09121234567">
-      </label>
-      <div class="field">جستجوی مشتری
-        <input type="text" data-customer-search="manual-customer" placeholder="نام مشتری، کد، شماره تماس…">
-      </div>
-      <label class="field">مشتری (اختیاری)
-        <select name="customer_id" id="manual-customer">
-          <option value="">— بدون مشتری —</option>
-          {% for c in customers %}
-          <option value="{{ c.id }}">{{ c.code }} — {{ c.display_name }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="field">سرویس مشتری (اختیاری)
-        <select name="service_id" id="manual-service" data-services-map="customer-services" data-customer-select="manual-customer">
-          <option value="">— بدون سرویس —</option>
-        </select>
-      </label>
-      <label class="field wide">خلاصهٔ مکالمه (چند جمله)
-        <textarea name="summary" rows="4" required placeholder="چند جمله دربارهٔ تماس و گفتگو با مشتری"></textarea>
-      </label>
-    </div>
-    <div class="form-actions">
-      <button type="submit">ثبت تماس</button>
-    </div>
-  </form>
-  <script type="application/json" id="customer-services">{{ customer_services|tojson }}</script>
-  <script src="/static/ip_manager.js"></script>
 </section>
 
 <section class="panel">

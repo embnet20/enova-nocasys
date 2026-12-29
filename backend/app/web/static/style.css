@@ -563,35 +563,66 @@ html[data-theme="light"] .pill-purple { color: #7c3aed; }
 .bw-block { margin: 10px 0; }
 .mini-table { width: 100%; margin: 6px 0; }
 
-/* ============ پاپ‌آپ تماس ورودی ============ */
+/* ============ نوار تماس جدید (بالای صفحه) ============ */
 .call-popup {
   position: fixed;
-  inset-inline-start: 20px;
-  bottom: 20px;
-  z-index: 60;
-  width: 320px;
-  max-width: calc(100vw - 32px);
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  width: 340px;
+  max-width: calc(100vw - 24px);
   background: var(--surface);
-  border: 1px solid var(--accent);
-  border-radius: 16px;
+  border: 1px solid var(--orange);
+  border-radius: 12px;
   box-shadow: var(--shadow);
-  padding: 14px 16px;
+  overflow: hidden;
   animation: call-popup-in .18s ease-out;
 }
 .call-popup[hidden] { display: none; }
+.call-popup.is-open { border-color: var(--accent); }
 @keyframes call-popup-in {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-.call-popup-head {
+.call-popup-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  background: rgba(251, 146, 60, .14);
+}
+.call-popup.is-open .call-popup-bar { background: rgba(56, 189, 248, .14); }
+.call-popup-toggle {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 4px 6px;
+  color: var(--heading);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: start;
 }
-.call-popup-head strong { color: var(--heading); font-size: 14px; }
+.call-popup-toggle:hover { opacity: .85; }
+.call-popup-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--orange);
+  animation: call-popup-pulse 1.2s ease-in-out infinite;
+}
+.call-popup.is-open .call-popup-dot { background: var(--accent); }
+@keyframes call-popup-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .25; }
+}
+.call-popup-arrow { margin-inline-start: auto; font-size: 11px; color: var(--muted); }
+.call-popup.is-open .call-popup-arrow { transform: rotate(180deg); }
 .call-popup-dismiss {
-  margin-inline-start: auto;
   background: transparent;
   color: var(--muted);
   border: 1px solid var(--border);
@@ -602,6 +633,8 @@ html[data-theme="light"] .pill-purple { color: #7c3aed; }
   box-shadow: none;
 }
 .call-popup-dismiss:hover { color: var(--red); border-color: var(--red); opacity: 1; }
+.call-popup-panel { padding: 10px 14px 12px; border-top: 1px solid var(--border); }
+.call-popup-panel[hidden] { display: none; }
 .call-popup-body { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
 .call-popup-number {
   font-size: 19px;
@@ -615,6 +648,27 @@ html[data-theme="light"] .pill-purple { color: #7c3aed; }
 .call-popup-customer.is-known { color: var(--green); }
 .call-popup-customer.is-unknown { color: var(--orange); }
 .call-receive-btn { width: 100%; padding: 9px 14px; font-size: 14px; }
-@media (max-width: 520px) {
-  .call-popup { inset-inline-start: 16px; inset-inline-end: 16px; width: auto; }
+
+/* ============ انتخاب سرویس با اطلاعات کامل ============ */
+.service-pick-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.service-pick {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--surface-3);
+  cursor: pointer;
 }
+.service-pick:hover { border-color: var(--accent); }
+.service-pick input[type="radio"] { margin-top: 4px; }
+.service-pick:has(input:checked) { border-color: var(--accent); background: rgba(56, 189, 248, .10); }
+.service-pick.is-default { border-color: var(--green); }
+.service-pick-body { flex: 1; min-width: 0; }
+.service-pick-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 2px; }
+.service-pick-info { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
+
+/* ============ رابط‌های سرویس در فرم سرویس ============ */
+.contact-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 8px; }
+.contact-row .field { flex: 1 1 220px; }

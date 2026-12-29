@@ -8,6 +8,15 @@
   var countEl = document.getElementById("call-popup-count");
   var form = document.getElementById("call-popup-form");
   var dismissBtn = document.getElementById("call-popup-dismiss");
+  var toggleBtn = document.getElementById("call-popup-toggle");
+  var panel = document.getElementById("call-popup-panel");
+
+  function setOpen(open) {
+    if (!panel || !toggleBtn) return;
+    panel.hidden = !open;
+    toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    popup.classList.toggle("is-open", open);
+  }
 
   var dismissed = [];
   try {
@@ -34,9 +43,11 @@
     if (!calls.length) {
       popup.hidden = true;
       currentCallId = null;
+      setOpen(false);
       return;
     }
     var call = calls[0];
+    if (currentCallId !== call.id) setOpen(false);
     currentCallId = call.id;
     numberEl.textContent = call.caller_number || "—";
     if (call.customer_matched) {
@@ -74,6 +85,12 @@
       .catch(function () {});
   }
 
+  if (toggleBtn) {
+    toggleBtn.addEventListener("click", function () {
+      setOpen(panel ? panel.hidden : false);
+    });
+  }
+
   if (dismissBtn) {
     dismissBtn.addEventListener("click", function () {
       if (currentCallId !== null && dismissed.indexOf(currentCallId) === -1) {
@@ -81,6 +98,7 @@
         saveDismissed();
       }
       popup.hidden = true;
+      setOpen(false);
     });
   }
 

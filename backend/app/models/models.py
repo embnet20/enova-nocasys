@@ -185,6 +185,12 @@ class Service(Base):
         cascade="all, delete-orphan",
         order_by="ServiceIP.id",
     )
+    contacts = relationship(
+        "ServiceContact",
+        back_populates="service",
+        cascade="all, delete-orphan",
+        order_by="ServiceContact.id",
+    )
 
     @property
     def static_ip_list(self) -> list[str]:
@@ -216,6 +222,25 @@ class ServiceIP(Base):
     __table_args__ = (
         UniqueConstraint("service_id", "ip", name="uq_service_ip"),
     )
+
+
+class ServiceContact(Base):
+    """رابط سرویس (نام و شماره تماس)؛ تعداد نامحدود برای هر سرویس."""
+
+    __tablename__ = "service_contacts"
+
+    id = Column(Integer, primary_key=True)
+    service_id = Column(
+        Integer,
+        ForeignKey("services.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    name = Column(String(150), default="")
+    phone = Column(String(50), default="", index=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    service = relationship("Service", back_populates="contacts")
 
 
 class IPRole(Base):

@@ -94,20 +94,26 @@
   <footer>{{ SITE_NAME }} · دستیار پشتیبانی مبتنی بر سرویس</footer>
   {% if current_user and call_popup_enabled %}
   <div id="call-popup" class="call-popup" hidden>
-    <div class="call-popup-head">
-      <strong>تماس ورودی</strong>
-      <span id="call-popup-count" class="muted"></span>
-      <button type="button" id="call-popup-dismiss" class="call-popup-dismiss" title="بستن پاپ‌آپ این تماس">×</button>
+    <div class="call-popup-bar">
+      <button type="button" id="call-popup-toggle" class="call-popup-toggle" aria-expanded="false" aria-controls="call-popup-panel">
+        <span class="call-popup-dot"></span>
+        <strong>تماس جدید</strong>
+        <span id="call-popup-count" class="muted"></span>
+        <span class="call-popup-arrow">▾</span>
+      </button>
+      <button type="button" id="call-popup-dismiss" class="call-popup-dismiss" title="بستن این تماس">×</button>
     </div>
-    <div class="call-popup-body">
-      <div class="call-popup-number" id="call-popup-number"></div>
-      <div class="call-popup-customer" id="call-popup-customer"></div>
-      <div class="muted" id="call-popup-queue"></div>
-      <div class="muted" id="call-popup-time"></div>
+    <div id="call-popup-panel" class="call-popup-panel" hidden>
+      <div class="call-popup-body">
+        <div class="call-popup-number" id="call-popup-number"></div>
+        <div class="call-popup-customer" id="call-popup-customer"></div>
+        <div class="muted" id="call-popup-queue"></div>
+        <div class="muted" id="call-popup-time"></div>
+      </div>
+      <form id="call-popup-form" method="post" action="">
+        <button type="submit" class="call-receive-btn">گرفتن تماس</button>
+      </form>
     </div>
-    <form id="call-popup-form" method="post" action="">
-      <button type="submit" class="call-receive-btn">گرفتن تماس</button>
-    </form>
   </div>
   <script src="/static/calls.js" defer></script>
   {% endif %}

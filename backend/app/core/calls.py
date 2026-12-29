@@ -22,6 +22,7 @@ from ..models import (
     Employee,
     PhoneCall,
     Service,
+    ServiceContact,
     SupportTicket,
     UserGroup,
     utcnow,
@@ -58,6 +59,19 @@ def _phone_forms(digits: str) -> set[str]:
     if local:
         forms.update({local, "0" + local, "98" + local})
     return forms
+
+
+def find_service_by_contact_phone(db: Session, raw) -> Service | None:
+    """سرویسی که شماره تماس‌گیرنده با شماره یکی از رابط‌های آن یکسان است."""
+    caller = normalize_phone(raw)
+    if not caller:
+        return None
+    target = _phone_forms(caller)
+    for contact in db.query(ServiceContact).order_by(ServiceContact.id).all():
+        norm = normalize_phone(contact.phone)
+        if norm and (_phone_forms(norm) & target):
+            return contact.service
+    return None
 
 
 def clean_queue_number(value) -> str:
@@ -166,7 +180,8 @@ def receive_incoming_call(
             return existing
     number_queue = clean_queue_number(queue_number)[:40]
     queue = get_call_queue_by_number(db, number_queue) if number_queue else None
-    customer = find_customer_by_phone(db, number)
+    service = find_service_by_contact_phone(db, raw)
+    customer = service.customer if service is not None else find_customer_by_phone(db, number)
     call = PhoneCall(
         caller_number=number[:64],
         raw_caller=raw[:120],
@@ -175,6 +190,7 @@ def receive_incoming_call(
         source="issabel",
         external_id=external,
         customer_id=customer.id if customer else None,
+        service_id=service.id if service else None,
         status="ringing",
     )
     db.add(call)
@@ -382,6 +398,15 @@ def create_manual_call(
             raise ValueError("سرویس انتخاب‌شده متعلق به مشتری انتخاب‌شده نیست.")
         if customer is None:
             customer = service.customer
+    elif number:
+        # شماره تماس‌گیرنده با شماره رابط یک سرویس یکسان است؛ همان سرویس پیش‌فرض می‌شود.
+        matched = find_service_by_contact_phone(db, number)
+        if matched is not None and (
+            customer is None or matched.customer_id == customer.id
+        ):
+            service = matched
+            if customer is None:
+                customer = service.customer
     queue = user_call_queue(employee)
     now = utcnow()
     call = PhoneCall(
@@ -402,6 +427,13 @@ def create_manual_call(
     db.commit()
     db.refresh(call)
     return call
+
+
+def look_up_caller(db: Session, raw) -> tuple[Customer | None, Service | None]:
+    """تطبیق شماره تماس‌گیرنده با رابط سرویس و سپس مشتری (برای پیش‌انتخاب در فرم)."""
+    service = find_service_by_contact_phone(db, raw)
+    customer = service.customer if service is not None else find_customer_by_phone(db, raw)
+    return customer, service
 
 
 def visible_calls_query(db: Session, user: Employee):

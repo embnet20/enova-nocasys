@@ -61,6 +61,130 @@
     fill();
   });
 
+  // انتخاب سرویس با نمایش اطلاعات کامل (صفحهٔ ثبت تماس دستی)
+  document.querySelectorAll("[data-service-picker]").forEach(function (box) {
+    var mapEl = document.getElementById(box.getAttribute("data-service-picker"));
+    var customerSelect = document.getElementById(
+      box.getAttribute("data-customer-select")
+    );
+    if (!mapEl || !customerSelect) return;
+    var hintEl = document.querySelector(
+      "[data-picker-hint][data-picker-owner='" + box.id + "']"
+    );
+    var callerInput = box.getAttribute("data-caller-input")
+      ? document.getElementById(box.getAttribute("data-caller-input"))
+      : null;
+    var data = {};
+    try {
+      data = JSON.parse(mapEl.textContent || "{}");
+    } catch (e) {
+      data = {};
+    }
+
+    function appendLine(container, text) {
+      var span = document.createElement("span");
+      span.textContent = text;
+      container.appendChild(span);
+    }
+
+    function render(preferred) {
+      var rows = data[customerSelect.value] || [];
+      var checked = box.querySelector('input[name="service_id"]:checked');
+      var keep = preferred !== undefined ? String(preferred) : checked ? checked.value : "";
+      box.innerHTML = "";
+      if (hintEl) hintEl.hidden = rows.length > 0;
+      if (!rows.length) return;
+      rows.forEach(function (row) {
+        var label = document.createElement("label");
+        label.className = "service-pick";
+        var radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = "service_id";
+        radio.value = String(row.id);
+        if (String(row.id) === keep) radio.checked = true;
+        var body = document.createElement("div");
+        body.className = "service-pick-body";
+        var head = document.createElement("div");
+        head.className = "service-pick-head";
+        var strong = document.createElement("strong");
+        var code = document.createElement("code");
+        code.textContent = row.code || row.label || "";
+        strong.appendChild(code);
+        head.appendChild(strong);
+        [
+          row.service_type,
+          row.bandwidth_mbps ? row.bandwidth_mbps + " مگ" : "",
+          row.medium,
+        ].forEach(function (text) {
+          if (!text) return;
+          var chip = document.createElement("span");
+          chip.className = "chip";
+          chip.textContent = text;
+          head.appendChild(chip);
+        });
+        body.appendChild(head);
+        var info = document.createElement("div");
+        info.className = "service-pick-info";
+        if (row.station_ip) appendLine(info, "IP Station: " + row.station_ip);
+        if (row.ap_ip) appendLine(info, "IP AP: " + row.ap_ip);
+        if (row.contacts) appendLine(info, "رابط‌ها: " + row.contacts);
+        if (row.address) appendLine(info, "آدرس: " + row.address);
+        body.appendChild(info);
+        label.appendChild(radio);
+        label.appendChild(body);
+        box.appendChild(label);
+      });
+      var none = document.createElement("label");
+      none.className = "service-pick";
+      var noneRadio = document.createElement("input");
+      noneRadio.type = "radio";
+      noneRadio.name = "service_id";
+      noneRadio.value = "";
+      if (!keep) noneRadio.checked = true;
+      var noneBody = document.createElement("div");
+      noneBody.className = "service-pick-body";
+      var noneHead = document.createElement("div");
+      noneHead.className = "service-pick-head";
+      var noneStrong = document.createElement("strong");
+      noneStrong.textContent = "بدون سرویس";
+      noneHead.appendChild(noneStrong);
+      noneBody.appendChild(noneHead);
+      none.appendChild(noneRadio);
+      none.appendChild(noneBody);
+      box.appendChild(none);
+    }
+
+    customerSelect.addEventListener("change", function () {
+      render("");
+    });
+    render("");
+
+    // تطبیق شماره تماس‌گیرنده با رابط سرویس/مشتری و پیش‌انتخاب سرویس
+    if (callerInput) {
+      callerInput.addEventListener("change", function () {
+        var caller = callerInput.value.trim();
+        if (!caller) return;
+        fetch("/api/calls/match?caller=" + encodeURIComponent(caller), {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error("match failed");
+            return res.json();
+          })
+          .then(function (result) {
+            if (result.customer_id) {
+              customerSelect.value = String(result.customer_id);
+              render(result.service_id ? String(result.service_id) : "");
+            } else if (result.service_id) {
+              render(String(result.service_id));
+            }
+          })
+          .catch(function () {});
+      });
+    }
+  });
+
   document.querySelectorAll("[data-check-form]").forEach(function (box) {
     box.addEventListener("change", function () {
       var formId = box.getAttribute("data-check-form");

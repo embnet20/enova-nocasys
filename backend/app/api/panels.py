@@ -267,23 +267,40 @@ def _service_form_context(
     service: Service | None,
     static_ips: str = "",
     error: str = "",
+    contacts: list[dict] | None = None,
 ):
+    if contacts is None:
+        contacts = (
+            [{"name": row.name, "phone": row.phone} for row in service.contacts]
+            if service is not None
+            else []
+        )
     return {
         "request": request,
         "values": values,
         "service": service,
         "static_ips": static_ips,
+        "contacts": contacts,
         "customers": db.query(Customer).order_by(Customer.code).all(),
         "pop_sites": popsites.popsite_options(db),
         "error": error,
     }
 
 
-def _read_service_form(form) -> tuple[dict, str]:
+def _read_service_form(form) -> tuple[dict, str, list[dict]]:
     values = {key: str(form.get(key, "")).strip() for key in services.SERVICE_FIELDS}
     for key in ("technical_approved", "sales_approved", "finance_approved"):
         values[key] = "1" if form.get(key) else ""
-    return values, str(form.get("static_ips", ""))
+    names = form.getlist("contact_name")
+    phones = form.getlist("contact_phone")
+    contacts = [
+        {
+            "name": str(name).strip(),
+            "phone": str(phones[idx]).strip() if idx < len(phones) else "",
+        }
+        for idx, name in enumerate(names)
+    ]
+    return values, str(form.get("static_ips", "")), contacts
 
 
 # ---------- پاپ سایت‌ها ----------
@@ -499,13 +516,15 @@ async def admin_service_create(
     user: Employee = Depends(require_permission("services", "write")),
 ):
     form = await request.form()
-    values, static_ips = _read_service_form(form)
+    values, static_ips, contacts = _read_service_form(form)
     try:
-        service = services.create_service(db, values, static_ips)
+        service = services.create_service(db, values, static_ips, contacts)
     except ValueError as exc:
         return templates.TemplateResponse(
             "service_form.html",
-            _service_form_context(db, request, values, None, static_ips, str(exc)),
+            _service_form_context(
+                db, request, values, None, static_ips, str(exc), contacts
+            ),
             status_code=400,
         )
     return RedirectResponse(f"/admin/services/{service.id}?saved=1", status_code=303)
@@ -595,14 +614,14 @@ async def admin_service_update(
     if service is None:
         raise HTTPException(404)
     form = await request.form()
-    values, static_ips = _read_service_form(form)
+    values, static_ips, contacts = _read_service_form(form)
     try:
-        services.update_service(db, service, values, static_ips)
+        services.update_service(db, service, values, static_ips, contacts)
     except ValueError as exc:
         return templates.TemplateResponse(
             "service_form.html",
             _service_form_context(
-                db, request, values, service, static_ips, str(exc)
+                db, request, values, service, static_ips, str(exc), contacts
             ),
             status_code=400,
         )

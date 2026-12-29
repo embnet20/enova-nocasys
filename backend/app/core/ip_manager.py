@@ -1143,7 +1143,22 @@ def customer_services_payload(db: Session) -> dict:
             label += f" — {service.service_type}"
         if service.station_ip:
             label += f" · ST: {service.station_ip}"
+        contacts = "، ".join(
+            f"{row.name} ({row.phone})" if row.name and row.phone else (row.name or row.phone)
+            for row in service.contacts
+        )
         data.setdefault(str(service.customer_id), []).append(
-            {"id": service.id, "label": label}
+            {
+                "id": service.id,
+                "label": label,
+                "code": service.code,
+                "service_type": service.service_type or "",
+                "medium": service.medium or "",
+                "bandwidth_mbps": service.bandwidth_mbps or 0,
+                "station_ip": service.station_ip or "",
+                "ap_ip": service.ap_ip or "",
+                "contacts": contacts,
+                "address": service.address or "",
+            }
         )
     return data

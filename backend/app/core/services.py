@@ -6,7 +6,7 @@ import ipaddress
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from ..models import Customer, PopSite, Service, ServiceIP
+from ..models import Customer, PopSite, Service, ServiceContact, ServiceIP
 from .jalali import normalize_date_input
 
 SERVICE_FIELDS = [
@@ -67,6 +67,36 @@ def parse_static_ips(text: str) -> list[str]:
         if ip and ip not in result:
             result.append(ip)
     return result
+
+
+def clean_contact_phone(value) -> str:
+    """شماره تماس رابط را به شکل ساده (فقط ارقام لاتین و +) نگه می‌دارد."""
+    text = normalize_digits(value)
+    return "".join(ch for ch in text if ch.isdigit() or ch == "+")[:50]
+
+
+def parse_contacts(pairs) -> list[tuple[str, str]]:
+    """ردیف‌های رابط سرویس (نام، شماره)؛ ردیف‌های کاملاً خالی حذف می‌شوند."""
+    result: list[tuple[str, str]] = []
+    for item in pairs or []:
+        if isinstance(item, dict):
+            name = clean(item.get("name"))
+            phone = item.get("phone")
+        else:
+            name = clean(item[0])
+            phone = item[1]
+        name = name[:150]
+        phone = clean_contact_phone(phone)
+        if not name and not phone:
+            continue
+        result.append((name, phone))
+    return result
+
+
+def set_contacts(service: Service, contacts: list[tuple[str, str]]) -> None:
+    service.contacts.clear()
+    for name, phone in contacts:
+        service.contacts.append(ServiceContact(name=name, phone=phone))
 
 
 def _ensure_unique_code(db: Session, code: str, exclude_id: int | None = None) -> str:
@@ -137,12 +167,19 @@ def set_static_ips(service: Service, ips: list[str]) -> None:
         service.static_ips.append(ServiceIP(ip=ip))
 
 
-def create_service(db: Session, values: dict[str, str], static_ips_text: str = "") -> Service:
+def create_service(
+    db: Session,
+    values: dict[str, str],
+    static_ips_text: str = "",
+    contacts=None,
+) -> Service:
     service = Service()
     _apply(db, service, values)
     ips = parse_static_ips(static_ips_text)
     for ip in ips:
         service.static_ips.append(ServiceIP(ip=ip))
+    for name, phone in parse_contacts(contacts):
+        service.contacts.append(ServiceContact(name=name, phone=phone))
     service.ip_count = to_int(values.get("ip_count")) or len(ips)
     db.add(service)
     db.commit()
@@ -151,9 +188,14 @@ def create_service(db: Session, values: dict[str, str], static_ips_text: str = "
 
 
 def update_service(
-    db: Session, service: Service, values: dict[str, str], static_ips_text: str = ""
+    db: Session,
+    service: Service,
+    values: dict[str, str],
+    static_ips_text: str = "",
+    contacts=None,
 ) -> Service:
     _apply(db, service, values)
+    set_contacts(service, parse_contacts(contacts))
     ips = parse_static_ips(static_ips_text)
     existing = {row.ip: row for row in service.static_ips}
     if ips:
@@ -224,6 +266,12 @@ def search_services(
                 Service.customer.has(Customer.company_name.ilike(like)),
                 Service.customer.has(Customer.full_name.ilike(like)),
                 Service.pop_site.has(PopSite.name.ilike(like)),
+                Service.contacts.any(
+                    or_(
+                        ServiceContact.name.ilike(like),
+                        ServiceContact.phone.ilike(like),
+                    )
+                ),
             )
         )
     if customer_id:

@@ -54,6 +54,12 @@ async def _call_payload(request: Request) -> dict:
     return payload
 
 
+def _form_int(value: str, default: int = 0) -> int:
+    """تبدیل فیلد فرم متنی به عدد؛ مقدار خالی یا نامعتبر به پیش‌فرض برمی‌گردد."""
+    digits = calls_core.clean_digits(value)
+    return int(digits) if digits else default
+
+
 def _incoming_payload_value(payload: dict, *keys: str) -> str:
     for key in keys:
         value = payload.get(key)
@@ -87,6 +93,8 @@ async def incoming_call(request: Request, db: Session = Depends(get_db)):
         "status": call.status,
         "customer_matched": call.customer_id is not None,
         "customer_name": call.customer.display_name if call.customer else "",
+        "service_matched": call.service_id is not None,
+        "service_code": call.service.code if call.service else "",
         "queue_matched": call.call_queue_id is not None,
         "queue_name": call.call_queue.name if call.call_queue else "",
     }
@@ -182,6 +190,23 @@ def _call_context(
     }
 
 
+@router.get("/api/calls/match")
+async def match_caller(
+    caller: str = "",
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_staff),
+):
+    """تطبیق شماره تماس‌گیرنده با رابط سرویس/مشتری برای پیش‌انتخاب در فرم ثبت تماس."""
+    customer, service = calls_core.look_up_caller(db, caller)
+    return {
+        "ok": True,
+        "customer_id": customer.id if customer else None,
+        "customer_name": customer.display_name if customer else "",
+        "service_id": service.id if service else None,
+        "service_code": service.code if service else "",
+    }
+
+
 @router.get("/calls", response_class=HTMLResponse)
 async def call_list(
     request: Request,
@@ -237,6 +262,51 @@ async def call_list(
             "error": error,
         },
     )
+
+
+@router.get("/calls/manual", response_class=HTMLResponse)
+async def call_manual_page(
+    request: Request,
+    saved: str = "",
+    error: str = "",
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_staff),
+):
+    return templates.TemplateResponse(
+        "call_manual.html",
+        {
+            "request": request,
+            "customers": db.query(Customer).order_by(Customer.code).limit(2000).all(),
+            "customer_services": ip_manager.customer_services_payload(db),
+            "saved": saved,
+            "error": error,
+        },
+    )
+
+
+@router.post("/calls/manual")
+async def call_manual_create(
+    caller: str = Form(""),
+    customer_id: str = Form(""),
+    service_id: str = Form(""),
+    summary: str = Form(""),
+    db: Session = Depends(get_db),
+    user: Employee = Depends(require_staff),
+):
+    try:
+        calls_core.create_manual_call(
+            db,
+            user,
+            caller,
+            _form_int(customer_id) or None,
+            _form_int(service_id) or None,
+            summary,
+        )
+    except ValueError as exc:
+        return RedirectResponse(
+            f"/calls/manual?error={quote(str(exc))}", status_code=303
+        )
+    return RedirectResponse("/calls/manual?saved=1", status_code=303)
 
 
 @router.get("/calls/{cid}", response_class=HTMLResponse)
@@ -297,13 +367,13 @@ def _render_call_error(
 async def call_customer(
     cid: int,
     request: Request,
-    customer_id: int = Form(0),
+    customer_id: str = Form(""),
     db: Session = Depends(get_db),
     user: Employee = Depends(require_staff),
 ):
     call = _load_call(db, cid, user)
     try:
-        calls_core.assign_customer(db, call, customer_id or None)
+        calls_core.assign_customer(db, call, _form_int(customer_id) or None)
     except ValueError as exc:
         return _render_call_error(request, db, user, call, str(exc))
     return RedirectResponse(f"/calls/{cid}", status_code=303)
@@ -313,7 +383,7 @@ async def call_customer(
 async def call_support(
     cid: int,
     request: Request,
-    service_id: int = Form(0),
+    service_id: str = Form(""),
     summary: str = Form(""),
     db: Session = Depends(get_db),
     user: Employee = Depends(require_staff),
@@ -329,7 +399,9 @@ async def call_support(
             status_code=403,
         )
     try:
-        await calls_core.create_support_for_call(db, call, service_id, summary, user)
+        await calls_core.create_support_for_call(
+            db, call, _form_int(service_id), summary, user
+        )
     except ValueError as exc:
         return _render_call_error(request, db, user, call, str(exc))
     return RedirectResponse(f"/calls/{cid}?checked=1", status_code=303)
@@ -339,14 +411,14 @@ async def call_support(
 async def call_finish(
     cid: int,
     request: Request,
-    service_id: int = Form(0),
+    service_id: str = Form(""),
     summary: str = Form(""),
     db: Session = Depends(get_db),
     user: Employee = Depends(require_staff),
 ):
     call = _load_call(db, cid, user)
     try:
-        calls_core.finish_call(db, call, service_id or None, summary)
+        calls_core.finish_call(db, call, _form_int(service_id) or None, summary)
     except ValueError as exc:
         return _render_call_error(request, db, user, call, str(exc))
     return RedirectResponse(f"/calls/{cid}?saved=1", status_code=303)
@@ -425,35 +497,10 @@ async def profile_page(
             "call_queue": calls_core.user_call_queue(user),
             "my_calls": my_calls,
             "ticket_calls_count": sum(1 for c in my_calls if c.support_ticket_id),
-            "customers": db.query(Customer).order_by(Customer.code).limit(2000).all(),
-            "customer_services": ip_manager.customer_services_payload(db),
             "saved": saved,
             "error": error,
         },
     )
-
-
-@router.post("/profile/calls")
-async def profile_call_create(
-    caller: str = Form(""),
-    customer_id: int = Form(0),
-    service_id: int = Form(0),
-    summary: str = Form(""),
-    db: Session = Depends(get_db),
-    user: Employee = Depends(require_staff),
-):
-    try:
-        calls_core.create_manual_call(
-            db,
-            user,
-            caller,
-            customer_id or None,
-            service_id or None,
-            summary,
-        )
-    except ValueError as exc:
-        return RedirectResponse(f"/profile?error={quote(str(exc))}", status_code=303)
-    return RedirectResponse("/profile?saved=1", status_code=303)
 
 
 # ---------------------------------------------------------------------------

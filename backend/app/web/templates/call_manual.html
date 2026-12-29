@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}ثبت تماس مشتری — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+{% if saved %}<p class="ok box">تماس و خلاصهٔ مکالمه ثبت شد و در تماس‌های شما ذخیره می‌شود.</p>{% endif %}
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<div class="page-head">
+  <h1>ثبت تماس مشتری</h1>
+  <span class="muted">ثبت تماس و خلاصهٔ مکالمه بدون درخواست پشتیبانی</span>
+  <a class="btn-ghost" href="/profile">پروفایل من</a>
+  <a class="btn-ghost" href="/calls">فهرست تماس‌ها</a>
+</div>
+
+<section class="panel">
+  <h2>اطلاعات تماس</h2>
+  <p class="muted">
+    اگر تماس تلفنی را پاسخ داده‌اید و فقط می‌خواهید شمارهٔ تماس‌گیرنده، مشتری، سرویس و خلاصهٔ مکالمه ثبت شود
+    (بدون ساخت درخواست پشتیبانی)، از این فرم استفاده کنید. تماس در تاریخچهٔ شما و گزارش تماس‌ها ذخیره می‌شود.
+  </p>
+  <form method="post" action="/calls/manual" class="form">
+    <div class="form-grid">
+      <label class="field">شماره تماس‌گیرنده (اختیاری)
+        <input type="text" name="caller" id="manual-caller" inputmode="tel" placeholder="مثلاً 09121234567">
+      </label>
+      <div class="field">جستجوی مشتری
+        <input type="text" data-customer-search="manual-customer" placeholder="نام مشتری، کد، شماره تماس…">
+      </div>
+      <label class="field">مشتری (اختیاری)
+        <select name="customer_id" id="manual-customer">
+          <option value="">— بدون مشتری —</option>
+          {% for c in customers %}
+          <option value="{{ c.id }}">{{ c.code }} — {{ c.display_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="field wide">سرویس مشتری (اختیاری)
+        <div class="service-pick-list" id="manual-services" data-service-picker="customer-services" data-customer-select="manual-customer" data-caller-input="manual-caller"></div>
+        <span class="muted" id="manual-services-hint" data-picker-hint data-picker-owner="manual-services">برای دیدن و انتخاب سرویس‌های مشتری، ابتدا مشتری را انتخاب کنید.</span>
+      </div>
+      <label class="field wide">خلاصهٔ مکالمه (چند جمله)
+        <textarea name="summary" rows="4" required placeholder="چند جمله دربارهٔ تماس و گفتگو با مشتری"></textarea>
+      </label>
+    </div>
+    <div class="form-actions">
+      <button type="submit">ثبت تماس</button>
+    </div>
+  </form>
+  <script type="application/json" id="customer-services">{{ customer_services|tojson }}</script>
+  <script src="/static/ip_manager.js"></script>
+</section>
+{% endblock %}

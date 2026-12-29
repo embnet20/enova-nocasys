@@ -29,6 +29,11 @@
     <div><span>شماره فرم</span><strong>{{ service.form_no or '—' }}</strong></div>
     <div><span>تاریخ ایجاد</span><strong>{{ service.created_at|jalali_datetime }}</strong></div>
     <div class="wide"><span>آدرس</span><strong>{{ service.address or '—' }}</strong></div>
+    <div class="wide"><span>رابط‌های سرویس</span><strong>
+      {% if service.contacts %}
+        {% for c in service.contacts %}<span class="chip">{{ c.name or 'رابط' }}{% if c.phone %} · <code>{{ c.phone }}</code>{% endif %}</span>{% endfor %}
+      {% else %}—{% endif %}
+    </strong></div>
   </div>
 </section>
 

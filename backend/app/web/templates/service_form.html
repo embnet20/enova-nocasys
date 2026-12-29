@@ -89,6 +89,39 @@
   </section>
 
   <section class="panel">
+    <h2>رابط‌های سرویس (نام و شماره تماس)</h2>
+    <p class="muted">
+      می‌توانید چند رابط برای این سرویس ثبت کنید. این فیلدها اختیاری هستند. اگر شماره تماس‌گیرندهٔ یک تماس
+      با شماره یکی از رابط‌ها یکسان باشد، همین سرویس به‌صورت پیش‌فرض برای پشتیبانی و ثبت تماس انتخاب می‌شود
+      (امکان تغییر و انتخاب سرویس دیگر وجود دارد).
+    </p>
+    <div id="contact-rows">
+      {% for c in contacts %}
+      <div class="contact-row">
+        <label class="field">نام رابط
+          <input type="text" name="contact_name" value="{{ c.name }}" placeholder="نام و نام خانوادگی رابط">
+        </label>
+        <label class="field">شماره تماس رابط
+          <input type="text" name="contact_phone" value="{{ c.phone }}" inputmode="tel" placeholder="مثلاً 09121234567">
+        </label>
+        <button type="button" class="btn-danger contact-remove">حذف</button>
+      </div>
+      {% else %}
+      <div class="contact-row">
+        <label class="field">نام رابط
+          <input type="text" name="contact_name" placeholder="نام و نام خانوادگی رابط">
+        </label>
+        <label class="field">شماره تماس رابط
+          <input type="text" name="contact_phone" inputmode="tel" placeholder="مثلاً 09121234567">
+        </label>
+        <button type="button" class="btn-danger contact-remove">حذف</button>
+      </div>
+      {% endfor %}
+    </div>
+    <button type="button" class="btn-ghost" id="contact-add">افزودن رابط</button>
+  </section>
+
+  <section class="panel">
     <h2>تأییدها</h2>
     <div class="checks">
       <label class="check"><input type="checkbox" name="technical_approved" value="1" {% if values.get('technical_approved') %}checked{% endif %}> تأیید فنی</label>
@@ -102,4 +135,26 @@
     <a class="btn-ghost" href="{{ '/admin/services/' ~ service.id if service else '/admin/services' }}">انصراف</a>
   </div>
 </form>
+<script>
+  (function () {
+    var rows = document.getElementById("contact-rows");
+    var addBtn = document.getElementById("contact-add");
+    if (!rows || !addBtn) return;
+    rows.addEventListener("click", function (event) {
+      var target = event.target;
+      if (!target || !target.classList || !target.classList.contains("contact-remove")) return;
+      var row = target.closest(".contact-row");
+      if (row) row.remove();
+    });
+    addBtn.addEventListener("click", function () {
+      var row = document.createElement("div");
+      row.className = "contact-row";
+      row.innerHTML =
+        '<label class="field">نام رابط<input type="text" name="contact_name" placeholder="نام و نام خانوادگی رابط"></label>' +
+        '<label class="field">شماره تماس رابط<input type="text" name="contact_phone" inputmode="tel" placeholder="مثلاً 09121234567"></label>' +
+        '<button type="button" class="btn-danger contact-remove">حذف</button>';
+      rows.appendChild(row);
+    });
+  })();
+</script>
 {% endblock %}
