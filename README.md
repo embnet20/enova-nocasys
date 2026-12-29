@@ -53,6 +53,7 @@ backend/app/
     support.py       صفحهٔ اتصالات، تست اتصال و گفتگو با مدل
     support_cases.py مسیرهای درخواست پشتیبانی
     tickets.py       تیکت‌ها، صف‌ها، وضعیت‌ها و تنظیمات تیکت
+    calls.py         وب‌سرویس ایزابل، پاپ‌آپ تماس، ثبت تماس، پروفایل و تنظیمات تماس
     webhooks.py      وب‌هوک تلگرام
   core/
     auth.py          احراز هویت و حساب کارمندان
@@ -66,6 +67,7 @@ backend/app/
     reports.py       آمار داشبورد و گزارش‌ها
     assistant.py     خلاصهٔ داده و گفتگو با مدل
     support_cases.py باز کردن درخواست، خواندن PRTG، تحلیل مدل و ثبت نتیجه
+    calls.py         تطبیق شماره تماس با مشتری، صف تماس، ثبت تماس و درخواست پشتیبانی تماس
   integrations/
     prtg.py          کانکتور PRTG
     ai.py            کلاینت مدل سازگار با OpenAI
@@ -175,6 +177,36 @@ Radio Station Model، AP مالکیت، Station مالکیت، آدرس، شما
 کارمند با نقش `admin` یا `agent`؛ گفتگوی هر کارمند با مدل در `chat_messages`
 (`user` / `assistant`) ذخیره می‌شود.
 
+### تماس تلفنی و Caller ID (`call_queues`، `phone_calls`)
+
+- `call_queues`: صف‌های تماس ایزابل با نام یکتا، شمارهٔ صف یکتا (`number`)، توضیح و فعال/غیرفعال.
+  در «تنظیمات تماس» (`/admin/call-settings`، فقط مدیر سامانه) ساخته و ویرایش می‌شوند.
+- `user_groups.call_queue_id`: هر گروه کاربری یک صف تماس دارد (در `/admin/groups` انتخاب می‌شود).
+  ستون در استارتاپ به جدول موجود اضافه می‌شود.
+- `phone_calls`: هر تماس ورودی/ثبتی — شمارهٔ تماس‌گیرنده (یکدست‌شده و خام)، شمارهٔ صف،
+  صف (`call_queue_id`)، منبع (`issabel` یا `manual`)، شناسهٔ یکتای ایزابل (`external_id`)،
+  مشتری (`customer_id`)، سرویس (`service_id`)، درخواست پشتیبانی (`support_ticket_id`)،
+  کارمند پاسخ‌دهنده (`employee_id`)، وضعیت (`ringing` / `answered` / `completed` / `missed`)،
+  خلاصهٔ مکالمه و زمان‌ها.
+- **وب‌سرویس دریافت تماس:** `/api/calls/incoming` با پارامترهای `caller` (شماره تماس‌گیرنده) و
+  `queue` (شماره صف) و اختیاری `uniqueid` (جلوگیری از ثبت تکراری یک تماس)؛ GET و POST (فرم یا JSON).
+  اگر `CALL_API_KEY` در `.env` پر شود، ارسال `token` یا هدر `X-API-Key` الزامی است.
+- **تطبیق مشتری:** شمارهٔ تماس‌گیرنده با شماره‌های ثبت‌شدهٔ مشتریان (`mobile`، `phone`،
+  `work_phone`) مقایسه می‌شود (ارقام فارسی/عربی، `+98`، `0098` و صفر ابتدایی یکدست می‌شوند).
+  اگر مشتری پیدا شود در پاپ‌آپ نمایش داده می‌شود؛ در غیر این صورت «شماره ناشناس».
+- **پاپ‌آپ:** کارمندان دارای صف تماس (بر اساس گروه کاربری) هر ۳ ثانیه `/api/calls/pending` را
+  می‌خوانند و تماس‌های در انتظار صف خود را می‌بینند؛ مدیر سامانه همهٔ صف‌ها را می‌بیند.
+  دکمهٔ «گرفتن تماس» تماس را به همان کارمند وصل و به صفحهٔ `/calls/{id}` هدایت می‌کند.
+- **صفحهٔ ثبت تماس:** اطلاعات مشتری و سرویس‌هایش نمایش داده می‌شود. برای شمارهٔ ناشناس ابتدا
+  انتخاب مشتری انجام می‌شود. کارمند می‌تواند فقط خلاصهٔ مکالمه را ثبت و تماس را خاتمه دهد
+  (ثبت در تاریخچهٔ خودش و گزارش تماس‌ها) یا برای سرویس انتخاب‌شده درخواست پشتیبانی ثبت کند؛
+  در این صورت بررسی مانیتورینگ (پینگ و باند ۴۸ ساعت گذشته) مثل صفحهٔ پشتیبانی اجرا و نمایش داده
+  می‌شود و کارمند نتیجه، اقدامات و خلاصهٔ مکالمه را ثبت و تماس/درخواست را می‌بندد یا درخواست را
+  برای پیگیری واحدهای دیگر باز می‌گذارد.
+- **پروفایل و گزارش:** `/profile` اطلاعات کاربر، صف تماس او، فرم ثبت تماس فقط با خلاصهٔ مکالمه
+  (بدون درخواست پشتیبانی) و فهرست تماس‌های پاسخ‌داده‌شدهٔ او را دارد. `/calls` فهرست و گزارش
+  تماس‌ها با فیلتر وضعیت، صف، کارمند (برای مدیر) و جستجو است؛ کارمند فقط تماس‌های خودش را می‌بیند.
+
 ---
 
 ## اتصال‌های بیرونی
@@ -184,6 +216,7 @@ Radio Station Model، AP مالکیت، Station مالکیت، آدرس، شما
 | PRTG | خواندن سنسورهای پینگ و باند و تاریخچهٔ دو روز گذشتهٔ آن‌ها روی IPهای ثبت‌شده برای دستگاه‌های مشتری (Station، AP، استاتیک و مدیریت IP) برای درخواست‌های پشتیبانی | `PRTG_URL`، `PRTG_API_TOKEN` یا `PRTG_USERNAME`/`PRTG_PASSHASH` یا `PRTG_USERNAME`/`PRTG_PASSWORD`، `PRTG_HISTORY_HOURS`، `PRTG_HISTORY_INTERVAL_SECONDS`، `PRTG_HISTORY_MAX_SENSORS` |
 | مدل هوش مصنوعی | گفتگو با دستیار، تحلیل درخواست‌ها و پاسخ خودکار تلگرام | `LLM_GATEWAY_1_BASE_URL`، `LLM_GATEWAY_1_MODEL`، `LLM_GATEWAY_1_API_KEY` |
 | تلگرام | اطلاع‌رسانی به کارشناسان (`TELEGRAM_ADMIN_CHAT_IDS`) و چت با مدل | `TELEGRAM_BOT_TOKEN`، `TELEGRAM_ADMIN_CHAT_IDS`، `TELEGRAM_WEBHOOK_SECRET` (اختیاری) |
+| تماس تلفنی (Issabel Caller ID) | دریافت تماس‌های ورودی از وب‌سرویس و پاپ‌آپ برای صف/گروه کاربری | `CALL_API_KEY` (اختیاری)، `CALL_RING_TIMEOUT_SECONDS` (پیش‌فرض ۳۰۰) |
 
 صفحهٔ `/admin/integrations` وضعیت هر اتصال را نشان می‌دهد و «تست اتصال» دارد.
 وب‌هوک چت تلگرام روی `/api/telegram/webhook/{secret}` است و مسیر کامل آن در همان
@@ -209,6 +242,10 @@ Radio Station Model، AP مالکیت، Station مالکیت، آدرس، شما
 - `/agent`، `/agent/customers`، `/agent/services`، `/agent/pop-sites`، `/agent/chat`
 - `/support`، `/support/new`، `/support/{id}` (POST: `/support`، `/support/{id}/check`، `/support/{id}/resolve`)
 - `/ip-manager` (فیلتر `group` و `q`)، `/ip-manager/settings` (POST: `/ip-manager/settings/roles`، `/ip-manager/settings/roles/{role_id}`، `/ip-manager/settings/roles/{role_id}/delete`)، `/ip-manager/ranges/{id}` (پارامتر `prefix` برای اندازهٔ سابنت؛ POST: `/ip-manager/groups`، `/ip-manager/groups/{id}`، `/ip-manager/groups/{id}/delete`، `/ip-manager/ranges`، `/ip-manager/ranges/{id}`، `/ip-manager/ranges/{id}/subnets`، `/ip-manager/subnets/{id}/delete`، `/ip-manager/ranges/{id}/assign`، `/ip-manager/assignments/{id}/role`، `/ip-manager/assignments/{id}/delete`)
+- `/api/calls/incoming` (GET/POST؛ پارامترهای `caller` و `queue`)، `/api/calls/pending` (GET)
+- `/calls`، `/calls/{id}` (POST: `/calls/{id}/receive`، `/calls/{id}/customer`، `/calls/{id}/support`، `/calls/{id}/finish`، `/calls/{id}/resolve`، `/calls/{id}/check`)
+- `/profile` (POST: `/profile/calls`)
+- `/admin/call-settings` (POST: `/admin/call-settings/queues`، `/admin/call-settings/queues/{id}/update`، `/admin/call-settings/queues/{id}/delete`)
 - `/api/telegram/webhook/{secret}` (POST)
 
 ---

@@ -30,6 +30,13 @@ TICKET_STATUS_LABELS = {
     "resolved": "رفع شده",
 }
 
+CALL_STATUS_LABELS = {
+    "ringing": "در انتظار پاسخ",
+    "answered": "پاسخ داده شد",
+    "completed": "خاتمه یافته",
+    "missed": "پاسخ داده نشد",
+}
+
 # برچسب‌های قدیمی نقش‌ها؛ نقش‌های جدید در جدول ip_roles ذخیره و از تنظیمات مدیریت می‌شوند.
 IP_ROLE_LABELS = {
     "ap": "آنتن AP",
@@ -367,18 +374,38 @@ class IPAssignment(Base):
         return IP_ROLE_LABELS.get(self.role, self.role or "")
 
 
+class CallQueue(Base):
+    """صف تماس Issabel؛ شمارهٔ صف تماس‌های ورودی را به گروه کاربری وصل می‌کند."""
+
+    __tablename__ = "call_queues"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(120), nullable=False, unique=True)
+    number = Column(String(40), nullable=False, unique=True, index=True)  # شماره صف در ایزابل
+    description = Column(Text, default="")
+    active = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    groups = relationship("UserGroup", back_populates="call_queue")
+
+
 class UserGroup(Base):
-    """گروه کاربری؛ دسترسی هر منو برای اعضای گروه: خواندن یا خواندن و نوشتن."""
+    """گروه کاربری؛ دسترسی هر منو و صف تماس اعضای گروه."""
 
     __tablename__ = "user_groups"
 
     id = Column(Integer, primary_key=True)
     name = Column(String(120), nullable=False, unique=True)
     permissions = Column(Text, default="{}")  # JSON: {menu: read|write}
+    call_queue_id = Column(
+        Integer, ForeignKey("call_queues.id"), nullable=True, index=True
+    )  # صف تماس اعضای گروه (اختیاری)
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     employees = relationship("Employee", back_populates="group")
+    call_queue = relationship("CallQueue", back_populates="groups")
 
 
 class Employee(Base):
@@ -665,3 +692,51 @@ class ChatMessage(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
     employee = relationship("Employee")
+
+
+class PhoneCall(Base):
+    """تماس تلفنی ورودی از ایزابل یا ثبت دستی: تماس‌گیرنده، صف، مشتری، سرویس و خلاصه مکالمه."""
+
+    __tablename__ = "phone_calls"
+
+    id = Column(Integer, primary_key=True)
+    caller_number = Column(String(64), default="", index=True)  # شماره یکدست‌شده
+    raw_caller = Column(String(120), default="")  # شماره خام دریافتی از ایزابل
+    queue_number = Column(String(40), default="")  # شماره صف دریافتی
+    call_queue_id = Column(
+        Integer, ForeignKey("call_queues.id"), nullable=True, index=True
+    )
+    source = Column(String(20), default="issabel")  # issabel | manual
+    external_id = Column(String(120), default="", index=True)  # شناسه یکتای تماس در ایزابل
+    customer_id = Column(
+        Integer, ForeignKey("customers.id"), nullable=True, index=True
+    )
+    service_id = Column(
+        Integer, ForeignKey("services.id"), nullable=True, index=True
+    )
+    support_ticket_id = Column(
+        Integer, ForeignKey("support_tickets.id"), nullable=True, index=True
+    )
+    employee_id = Column(
+        Integer, ForeignKey("employees.id"), nullable=True, index=True
+    )  # کارمندی که تماس را پاسخ داد
+    status = Column(String(20), default="ringing", index=True)  # ringing | answered | completed | missed
+    summary = Column(Text, default="")  # خلاصه مکالمه / توضیح تماس
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    answered_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    call_queue = relationship("CallQueue")
+    customer = relationship("Customer")
+    service = relationship("Service")
+    support_ticket = relationship("SupportTicket")
+    employee = relationship("Employee")
+
+    @property
+    def status_label(self) -> str:
+        return CALL_STATUS_LABELS.get(self.status, self.status or "")
+
+    @property
+    def is_unknown(self) -> bool:
+        return self.customer_id is None

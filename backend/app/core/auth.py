@@ -140,11 +140,19 @@ def employee_rows(db: Session) -> list[dict]:
             group_label = group.name
         else:
             group_label = "پیش‌فرض (کارمند پشتیبانی)"
+        if employee.role == "admin":
+            call_queue_label = "همهٔ صف‌ها"
+        else:
+            queue = group.call_queue if group is not None else None
+            call_queue_label = (
+                f"{queue.name} ({queue.number})" if queue is not None else "—"
+            )
         rows.append(
             {
                 "employee": employee,
                 "role_label": ROLE_LABELS.get(employee.role, employee.role),
                 "group_label": group_label,
+                "call_queue_label": call_queue_label,
             }
         )
     return rows

@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     llm_gateway_1_api_key: str = ""
     llm_gateway_1_model: str = ""
 
+    # ---- تماس تلفنی (Issabel Caller ID) ----
+    call_api_key: str = ""  # اگر خالی باشد وب‌سرویس تماس بدون توکن پذیرفته می‌شود
+    call_ring_timeout_seconds: int = 300  # مدت نمایش پاپ‌آپ تماس در انتظار پاسخ
+
     # ---- تلگرام (اطلاع‌رسانی و چت) ----
     telegram_bot_token: str = ""
     telegram_admin_chat_ids: str = ""
@@ -77,6 +81,10 @@ class Settings(BaseSettings):
             f"postgresql+psycopg2://{self.postgres_user}:{self.postgres_password}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
+
+    @property
+    def call_api_key_configured(self) -> bool:
+        return bool((self.call_api_key or "").strip())
 
     # ---- مشتقات اتصال مدل ----
     @property

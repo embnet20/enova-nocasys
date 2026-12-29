@@ -42,13 +42,13 @@
       <button type="submit">افزودن کارمند</button>
     </div>
   </form>
-  <p class="muted">مدیر سامانه همهٔ دسترسی‌ها را دارد. دسترسی کارمندان از گروه کاربری آن‌ها تعیین می‌شود.</p>
+  <p class="muted">مدیر سامانه همهٔ دسترسی‌ها را دارد. دسترسی کارمندان و صف تماس آن‌ها از گروه کاربری‌شان تعیین می‌شود؛ صف‌های تماس در «تنظیمات تماس» ساخته می‌شوند.</p>
 </section>
 
 <section class="panel">
   <h2>کارمندان</h2>
   <table>
-    <thead><tr><th>نام کاربری</th><th>نام</th><th>نوع کاربر</th><th>گروه کاربری</th><th>تلفن</th><th>آخرین ورود</th><th>وضعیت</th><th></th></tr></thead>
+    <thead><tr><th>نام کاربری</th><th>نام</th><th>نوع کاربر</th><th>گروه کاربری</th><th>صف تماس</th><th>تلفن</th><th>آخرین ورود</th><th>وضعیت</th><th></th></tr></thead>
     <tbody>
     {% for row in employee_rows %}
       {% set e = row.employee %}
@@ -57,6 +57,7 @@
         <td>{{ e.full_name or '—' }}</td>
         <td>{{ row.role_label }}</td>
         <td>{{ row.group_label }}</td>
+        <td>{{ row.call_queue_label }}</td>
         <td>{{ e.phone or '—' }}</td>
         <td>{{ e.last_login_at|jalali_datetime }}</td>
         <td>{{ 'فعال' if e.active else 'غیرفعال' }}</td>

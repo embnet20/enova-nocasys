@@ -141,6 +141,12 @@ def _ensure_columns(conn) -> None:
             conn.execute(
                 text("ALTER TABLE support_tickets ADD COLUMN resolver_id INTEGER")
             )
+    if "user_groups" in tables:
+        columns = {column["name"] for column in inspector.get_columns("user_groups")}
+        if "call_queue_id" not in columns:
+            conn.execute(
+                text("ALTER TABLE user_groups ADD COLUMN call_queue_id INTEGER")
+            )
 
 
 def init_db() -> None:

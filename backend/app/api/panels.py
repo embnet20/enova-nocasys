@@ -19,7 +19,7 @@ from ..core import (
 )
 from ..core import tickets as tickets_core
 from ..database import get_db
-from ..models import Customer, Employee, PopSite, Service, UserGroup
+from ..models import CallQueue, Customer, Employee, PopSite, Service, UserGroup
 from .common import (
     get_current_user,
     home_for,
@@ -705,11 +705,20 @@ async def admin_groups(
         {
             "request": request,
             "group_rows": permissions.group_rows(db),
+            "call_queues": db.query(CallQueue).order_by(CallQueue.number).all(),
             "default_perms": permissions.DEFAULT_AGENT,
             "error": error,
             "saved": saved,
         },
     )
+
+
+def _optional_int(value) -> int | None:
+    try:
+        number = int(str(value or "0").strip() or "0")
+    except (TypeError, ValueError):
+        return None
+    return number or None
 
 
 @router.post("/admin/groups")
@@ -724,7 +733,12 @@ async def admin_group_create(
         for menu in permissions.MENU_LABELS
     }
     try:
-        permissions.create_group(db, str(form.get("name", "")), perms)
+        permissions.create_group(
+            db,
+            str(form.get("name", "")),
+            perms,
+            call_queue_id=_optional_int(form.get("call_queue_id")),
+        )
     except ValueError as exc:
         return RedirectResponse(
             f"/admin/groups?error={quote(str(exc))}", status_code=303
@@ -748,7 +762,13 @@ async def admin_group_update(
         for menu in permissions.MENU_LABELS
     }
     try:
-        permissions.update_group(db, group, str(form.get("name", "")), perms)
+        permissions.update_group(
+            db,
+            group,
+            str(form.get("name", "")),
+            perms,
+            call_queue_id=_optional_int(form.get("call_queue_id")),
+        )
     except ValueError as exc:
         return RedirectResponse(
             f"/admin/groups?error={quote(str(exc))}", status_code=303

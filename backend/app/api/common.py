@@ -29,6 +29,16 @@ templates.env.filters["jalali_datetime"] = lambda value: jalali.format_jalali(
 )
 
 
+def _call_popup_enabled(user: Employee | None) -> bool:
+    """پاپ‌آپ تماس برای مدیر سامانه و کارمندانی که گروهشان صف تماس دارد فعال است."""
+    if user is None:
+        return False
+    if user.role == "admin":
+        return True
+    queue = user.group.call_queue if user.group is not None else None
+    return bool(queue is not None and queue.active)
+
+
 def _inject_user(request: Request) -> dict:
     user = getattr(request.state, "user", None)
     label = ""
@@ -43,6 +53,7 @@ def _inject_user(request: Request) -> dict:
         "current_user": user,
         "perms": getattr(request.state, "perms", {}) or {},
         "user_label": label,
+        "call_popup_enabled": _call_popup_enabled(user),
     }
 
 

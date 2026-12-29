@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}پروفایل من — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+{% if saved %}<p class="ok box">تماس و خلاصهٔ مکالمه ثبت شد.</p>{% endif %}
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<div class="page-head">
+  <h1>پروفایل من</h1>
+  <span class="muted">{{ profile_user.full_name or profile_user.username }} · {{ user_label }}</span>
+  <a class="btn-ghost" href="/calls">فهرست و گزارش تماس‌ها</a>
+</div>
+
+<div class="cards">
+  <div class="card"><div class="num">{{ my_calls|length }}</div><div class="lbl">تماس‌های پاسخ‌داده‌شدهٔ من</div></div>
+  <div class="card accent-blue"><div class="num">{{ call_queue.number if call_queue else '—' }}</div><div class="lbl">شماره صف تماس من</div></div>
+  <div class="card accent-green"><div class="num">{{ ticket_calls_count }}</div><div class="lbl">تماس‌های دارای درخواست پشتیبانی</div></div>
+</div>
+
+<section class="panel">
+  <h2>اطلاعات من</h2>
+  <div class="detail-grid">
+    <div><span>نام کاربری</span><strong>{{ profile_user.username }}</strong></div>
+    <div><span>نام و نام خانوادگی</span><strong>{{ profile_user.full_name or '—' }}</strong></div>
+    <div><span>نقش</span><strong>{{ ROLE_LABELS.get(profile_user.role, profile_user.role) }}</strong></div>
+    <div><span>گروه کاربری</span><strong>{{ profile_user.group.name if profile_user.group else 'پیش‌فرض (کارمند پشتیبانی)' }}</strong></div>
+    <div><span>صف تماس</span><strong>{% if call_queue %}{{ call_queue.name }} · <code>{{ call_queue.number }}</code>{% elif profile_user.role == 'admin' %}همهٔ صف‌ها{% else %}تعیین نشده (از گروه کاربری){% endif %}</strong></div>
+    <div><span>تلفن</span><strong>{{ profile_user.phone or '—' }}</strong></div>
+    <div><span>آخرین ورود</span><strong>{{ profile_user.last_login_at|jalali_datetime }}</strong></div>
+  </div>
+  {% if profile_user.role != 'admin' and not call_queue %}
+  <p class="muted">برای اینکه پاپ‌آپ تماس‌های صف شما نمایش داده شود، مدیر سامانه باید در «تنظیمات تماس» صف را بسازد و در «گروه‌ها» آن را به گروه کاربری شما اختصاص دهد.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>ثبت تماس بدون درخواست پشتیبانی</h2>
+  <p class="muted">
+    اگر تماس تلفنی را پاسخ داده‌اید و فقط می‌خواهید شمارهٔ تماس‌گیرنده، مشتری/سرویس و خلاصهٔ مکالمه ثبت شود
+    (بدون ساخت درخواست پشتیبانی)، از این فرم استفاده کنید. تماس در تاریخچهٔ شما و گزارش تماس‌ها ذخیره می‌شود.
+  </p>
+  <form method="post" action="/profile/calls" class="form">
+    <div class="form-grid">
+      <label class="field">شماره تماس‌گیرنده (اختیاری)
+        <input type="text" name="caller" inputmode="tel" placeholder="مثلاً 09121234567">
+      </label>
+      <div class="field">جستجوی مشتری
+        <input type="text" data-customer-search="manual-customer" placeholder="نام مشتری، کد، شماره تماس…">
+      </div>
+      <label class="field">مشتری (اختیاری)
+        <select name="customer_id" id="manual-customer">
+          <option value="">— بدون مشتری —</option>
+          {% for c in customers %}
+          <option value="{{ c.id }}">{{ c.code }} — {{ c.display_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">سرویس مشتری (اختیاری)
+        <select name="service_id" id="manual-service" data-services-map="customer-services" data-customer-select="manual-customer">
+          <option value="">— بدون سرویس —</option>
+        </select>
+      </label>
+      <label class="field wide">خلاصهٔ مکالمه (چند جمله)
+        <textarea name="summary" rows="4" required placeholder="چند جمله دربارهٔ تماس و گفتگو با مشتری"></textarea>
+      </label>
+    </div>
+    <div class="form-actions">
+      <button type="submit">ثبت تماس</button>
+    </div>
+  </form>
+  <script type="application/json" id="customer-services">{{ customer_services|tojson }}</script>
+  <script src="/static/ip_manager.js"></script>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>تماس‌های پاسخ‌داده‌شدهٔ من ({{ my_calls|length }})</h2>
+    <a class="btn-ghost" href="/calls">گزارش کامل</a>
+  </div>
+  {% if my_calls %}
+  <table>
+    <thead><tr><th>#</th><th>تاریخ</th><th>شماره</th><th>مشتری</th><th>سرویس</th><th>وضعیت</th><th>خلاصهٔ مکالمه</th><th>درخواست پشتیبانی</th><th></th></tr></thead>
+    <tbody>
+    {% for c in my_calls %}
+      <tr>
+        <td>{{ c.id }}</td>
+        <td>{{ c.created_at|jalali_datetime }}</td>
+        <td><code>{{ c.caller_number or '—' }}</code></td>
+        <td>{% if c.customer %}{{ c.customer.display_name }}{% else %}<span class="pill pill-gray">شماره ناشناس</span>{% endif %}</td>
+        <td>{% if c.service %}<code>{{ c.service.code }}</code>{% else %}—{% endif %}</td>
+        <td><span class="pill {{ 'pill-green' if c.status == 'completed' else 'pill-orange' if c.status == 'answered' else 'pill-gray' }}">{{ c.status_label }}</span></td>
+        <td>{{ c.summary or '—' }}</td>
+        <td>{% if c.support_ticket_id %}<a href="/support/{{ c.support_ticket_id }}">#{{ c.support_ticket_id }}</a>{% else %}—{% endif %}</td>
+        <td class="actions"><a href="/calls/{{ c.id }}">مشاهده</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">هنوز تماسی برای شما ثبت نشده است.</p>
+  {% endif %}
+</section>
+{% endblock %}

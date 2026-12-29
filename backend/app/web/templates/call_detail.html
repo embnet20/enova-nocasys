@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}تماس تلفنی — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+{% set svc_base = '/admin/services' if perms.get('services') == 'write' else '/agent/services' %}
+{% set cust_base = '/admin/customers' if perms.get('customers') == 'write' else '/agent/customers' %}
+{% if saved %}<p class="ok box">تماس و خلاصهٔ مکالمه ثبت و خاتمه یافت و در تماس‌های پاسخ‌داده‌شدهٔ شما نگه داشته می‌شود.</p>{% endif %}
+{% if checked %}<p class="ok box">وضعیت مانیتورینگ سرویس بررسی شد و در صفحه نمایش داده می‌شود.</p>{% endif %}
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<div class="page-head">
+  <h1>تماس تلفنی {% if call.status == 'answered' %}— ثبت تماس{% else %}— مشاهده{% endif %}</h1>
+  <span class="pill {{ 'pill-green' if call.status == 'completed' else 'pill-orange' if call.status == 'answered' else 'pill-gray' }}">{{ call.status_label }}</span>
+  {% if ticket %}<a class="btn-ghost" href="/support/{{ ticket.id }}">درخواست پشتیبانی #{{ ticket.id }}</a>{% endif %}
+  <a class="btn-ghost" href="/calls">فهرست تماس‌ها</a>
+  <a class="btn-ghost" href="/profile">پروفایل من</a>
+</div>
+
+{% if call.status == 'ringing' %}
+<section class="panel">
+  <h2>تماس در انتظار پاسخ</h2>
+  <p class="muted">این تماس هنوز پاسخ داده نشده است.</p>
+  <form method="post" action="/calls/{{ call.id }}/receive" style="display:inline">
+    <button type="submit">گرفتن تماس</button>
+  </form>
+</section>
+{% elif call.status == 'missed' %}
+<section class="panel">
+  <h2>تماس پاسخ داده نشد</h2>
+  <p class="muted">این تماس توسط کارمندان پاسخ داده نشد. در صورت نیاز می‌توانید تماس و خلاصهٔ مکالمه را از صفحهٔ پروفایل به‌صورت دستی ثبت کنید.</p>
+</section>
+{% else %}
+
+<section class="panel">
+  <h2>اطلاعات تماس</h2>
+  <div class="detail-grid">
+    <div><span>شماره تماس‌گیرنده</span><strong><code>{{ call.caller_number or '—' }}</code></strong></div>
+    <div><span>نوع شماره</span><strong>{% if customer %}مشتری سامانه{% else %}شماره ناشناس{% endif %}</strong></div>
+    <div><span>صف تماس</span><strong>{% if call.call_queue %}{{ call.call_queue.name }} · <code>{{ call.call_queue.number }}</code>{% elif call.queue_number %}<code>{{ call.queue_number }}</code> (صف تعریف‌نشده){% else %}—{% endif %}</strong></div>
+    <div><span>پاسخ‌دهنده</span><strong>{{ call.employee.full_name or call.employee.username if call.employee else '—' }}</strong></div>
+    <div><span>زمان تماس</span><strong>{{ call.created_at|jalali_datetime }}</strong></div>
+    {% if call.answered_at %}<div><span>زمان پاسخ</span><strong>{{ call.answered_at|jalali_datetime }}</strong></div>{% endif %}
+    {% if call.completed_at %}<div><span>زمان خاتمه</span><strong>{{ call.completed_at|jalali_datetime }}</strong></div>{% endif %}
+    {% if customer %}<div><span>مشتری</span><strong>{{ customer.display_name }} · <code>{{ customer.code }}</code></strong></div>{% endif %}
+    {% if call.service %}<div><span>سرویس</span><strong><code>{{ call.service.code }}</code></strong></div>{% endif %}
+  </div>
+</section>
+
+{% if call.status == 'answered' %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>مشتری تماس</h2>
+    {% if customer and perms.get('customers') %}<a class="btn-ghost" href="{{ cust_base }}/{{ customer.id }}">پروفایل مشتری</a>{% endif %}
+  </div>
+  {% if customer %}
+  <div class="detail-grid">
+    <div><span>نام</span><strong>{{ customer.display_name }}</strong></div>
+    <div><span>کد مشتری</span><strong>{{ customer.code }}</strong></div>
+    <div><span>نوع</span><strong>{{ customer.type_label }}</strong></div>
+    <div><span>شماره تماس</span><strong>{{ customer.phone or customer.mobile or customer.work_phone or '—' }}</strong></div>
+    {% if customer.mobile %}<div><span>موبایل</span><strong>{{ customer.mobile }}</strong></div>{% endif %}
+    {% if customer.phone %}<div><span>تلفن</span><strong>{{ customer.phone }}</strong></div>{% endif %}
+    {% if customer.work_phone %}<div><span>تلفن محل کار</span><strong>{{ customer.work_phone }}</strong></div>{% endif %}
+  </div>
+  <details style="margin-top: 10px">
+    <summary>تغییر مشتری این تماس</summary>
+    <form method="post" action="/calls/{{ call.id }}/customer" class="inline-form">
+      <select name="customer_id" required>
+        <option value="">— انتخاب مشتری —</option>
+        {% for c in customers %}
+        <option value="{{ c.id }}" {% if c.id == customer.id %}selected{% endif %}>{{ c.code }} — {{ c.display_name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">ذخیرهٔ مشتری</button>
+    </form>
+  </details>
+  {% else %}
+  <p class="muted">
+    این شماره در سامانه ثبت نشده است (شماره ناشناس). اگر تماس‌گیرنده مشتری است، ابتدا مشتری را انتخاب کنید
+    تا سرویس‌های او نمایش داده شود؛ در غیر این صورت می‌توانید همان پایین فقط چند جمله دربارهٔ تماس بنویسید
+    و تماس را خاتمه دهید. این تماس در تماس‌های پاسخ‌داده‌شدهٔ شما ثبت و قابل گزارش‌گیری می‌ماند.
+  </p>
+  <form method="post" action="/calls/{{ call.id }}/customer" class="form">
+    <div class="form-grid">
+      <label class="field wide">جستجوی مشتری
+        <input type="text" data-customer-search="call-customer-select" placeholder="نام مشتری، کد، شماره تماس…">
+      </label>
+      <label class="field wide">انتخاب مشتری
+        <select name="customer_id" id="call-customer-select" required>
+          <option value="">— انتخاب مشتری —</option>
+          {% for c in customers %}
+          <option value="{{ c.id }}">{{ c.code }} — {{ c.display_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="form-actions">
+      <button type="submit">انتخاب مشتری و ادامه</button>
+    </div>
+  </form>
+  {% endif %}
+</section>
+
+{% if ticket %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>وضعیت سرویس درخواست پشتیبانی #{{ ticket.id }}</h2>
+    {% if can_support %}
+    <form method="post" action="/calls/{{ call.id }}/check" style="display:inline">
+      <button type="submit">بررسی مجدد مانیتورینگ</button>
+    </form>
+    {% endif %}
+  </div>
+  <p class="muted">سرویس <code>{{ ticket.service.code if ticket.service else '—' }}</code> · موضوع: {{ ticket.subject }}</p>
+</section>
+{% include "_support_monitoring.html" %}
+<section class="panel">
+  <h2>ثبت نتیجه و خاتمه تماس</h2>
+  <form method="post" action="/calls/{{ call.id }}/resolve" class="form">
+    <div class="form-grid">
+      <label class="field wide">نتیجه
+        <textarea name="result" rows="3" placeholder="مثلاً اتصال پس از بازنشانی رادیو مشتری برقرار شد.">{{ ticket.result }}</textarea>
+      </label>
+      <label class="field wide">اقدامات انجام‌شده
+        <textarea name="actions_taken" rows="3" placeholder="هر اقدام در یک خط">{{ ticket.actions_taken }}</textarea>
+      </label>
+      <label class="field wide">خلاصهٔ مکالمهٔ تلفنی (چند جمله)
+        <textarea name="summary" rows="3" required placeholder="خلاصهٔ گفتگو با مشتری در این تماس">{{ call.summary }}</textarea>
+      </label>
+      <label class="field">وضعیت درخواست پشتیبانی
+        <select name="status">
+          <option value="resolved" {% if ticket.status in ('resolved', 'open') %}selected{% endif %}>{{ statuses.get('resolved') }}</option>
+          <option value="in_progress" {% if ticket.status == 'in_progress' %}selected{% endif %}>{{ statuses.get('in_progress') }}</option>
+        </select>
+      </label>
+    </div>
+    <div class="form-actions">
+      <button type="submit">ثبت نتیجه و خاتمه تماس</button>
+      <button type="submit" formaction="/calls/{{ call.id }}/finish">ثبت درخواست برای پیگیری واحدهای دیگر و خاتمه تماس</button>
+    </div>
+    <p class="muted">اگر مشکل در همین تماس حل شد یا مشکلی وجود نداشت، نتیجه، اقدامات و خلاصهٔ مکالمه را وارد کنید و «ثبت نتیجه و خاتمه تماس» را بزنید. اگر درخواست باید توسط واحدهای دیگر بررسی شود، «ثبت برای پیگیری واحدهای دیگر» را بزنید؛ درخواست پشتیبانی باز می‌ماند.</p>
+  </form>
+</section>
+{% else %}
+<section class="panel">
+  <h2>ثبت تماس و درخواست پشتیبانی</h2>
+  <form method="post" action="/calls/{{ call.id }}/finish" class="form">
+    <div class="form-grid">
+      <label class="field wide">سرویس مشتری
+        <select name="service_id" {% if not customer or not services %}disabled{% endif %}>
+          <option value="">— بدون سرویس —</option>
+          {% for s in services %}
+          <option value="{{ s.id }}">{{ s.code }}{% if s.service_type %} — {{ s.service_type }}{% endif %}{% if s.station_ip %} · ST: {{ s.station_ip }}{% endif %}{% if s.ap_ip %} · AP: {{ s.ap_ip }}{% endif %}</option>
+          {% endfor %}
+        </select>
+        {% if not customer %}<span class="muted">برای انتخاب سرویس، ابتدا مشتری را انتخاب کنید.</span>{% elif not services %}<span class="muted">این مشتری سرویسی ندارد؛ فقط ثبت خلاصهٔ تماس ممکن است.</span>{% endif %}
+      </label>
+      <label class="field wide">خلاصهٔ مکالمه / توضیح تماس (چند جمله)
+        <textarea name="summary" rows="4" required placeholder="چند جمله دربارهٔ تماس، خواستهٔ مشتری و نتیجهٔ گفتگو">{{ call.summary }}</textarea>
+      </label>
+    </div>
+    <div class="form-actions">
+      <button type="submit">ثبت تماس و خاتمه</button>
+      {% if can_support and customer and services %}
+      <button type="submit" formaction="/calls/{{ call.id }}/support">ثبت درخواست پشتیبانی و بررسی وضعیت</button>
+      {% endif %}
+    </div>
+    <p class="muted">
+      «ثبت تماس و خاتمه» فقط تماس و خلاصهٔ مکالمه را در تاریخچهٔ شما ثبت می‌کند.
+      «ثبت درخواست پشتیبانی و بررسی وضعیت» برای سرویس انتخاب‌شده درخواست پشتیبانی می‌سازد و وضعیت سنسورهای پینگ و باند ۴۸ ساعت گذشته را نشان می‌دهد.
+    </p>
+    {% if not can_support %}<p class="muted">برای ثبت درخواست پشتیبانی به دسترسی نوشتن پشتیبانی نیاز دارید.</p>{% endif %}
+  </form>
+</section>
+{% endif %}
+
+{% else %}
+<section class="panel">
+  <h2>خلاصهٔ تماس</h2>
+  <div class="msg-body">{{ call.summary or '—' }}</div>
+  {% if ticket %}
+  <h3>نتیجه و اقدامات درخواست پشتیبانی #{{ ticket.id }}</h3>
+  <div class="detail-grid">
+    <div><span>وضعیت درخواست</span><strong>{{ ticket.status_label }}</strong></div>
+    <div><span>فرد انجام‌دهنده</span><strong>{{ ticket.done_by_name or '—' }}</strong></div>
+    <div><span>نتیجه</span><strong>{{ ticket.result or '—' }}</strong></div>
+    <div><span>اقدامات انجام‌شده</span><strong>{{ ticket.actions_taken or '—' }}</strong></div>
+    {% if ticket.closed_at %}<div><span>تاریخ رفع</span><strong>{{ ticket.closed_at|jalali_datetime }}</strong></div>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% if ticket %}
+{% include "_support_monitoring.html" %}
+{% endif %}
+{% endif %}
+{% endif %}
+<script src="/static/ip_manager.js"></script>
+{% endblock %}

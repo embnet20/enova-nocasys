@@ -54,6 +54,7 @@
         {% if perms.get('support') %}
         <a href="/support" class="{{ 'active' if path.startswith('/support') else '' }}">پشتیبانی</a>
         {% endif %}
+        <a href="/calls" class="{{ 'active' if path.startswith('/calls') else '' }}">تماس‌ها</a>
         {% if perms.get('pop_sites') %}
         <a href="{{ pop_base }}" class="{{ 'active' if '/pop-sites' in path else '' }}">پاپ سایت‌ها</a>
         {% endif %}
@@ -71,12 +72,13 @@
         <a href="/admin/employees" class="{{ 'active' if path.startswith('/admin/employees') else '' }}">کارمندان</a>
         <a href="/admin/groups" class="{{ 'active' if path.startswith('/admin/groups') else '' }}">گروه‌ها</a>
         <a href="/admin/ticket-settings" class="{{ 'active' if path.startswith('/admin/ticket-settings') else '' }}">تنظیمات تیکت</a>
+        <a href="/admin/call-settings" class="{{ 'active' if path.startswith('/admin/call-settings') else '' }}">تنظیمات تماس</a>
         {% endif %}
         {% endif %}
       </nav>
       <div class="topbar-actions">
         {% if current_user %}
-        <span class="who">{{ current_user.full_name or current_user.username }} · {{ user_label }}</span>
+        <a class="who" href="/profile" title="پروفایل و تماس‌های من">{{ current_user.full_name or current_user.username }} · {{ user_label }}</a>
         <a href="/logout" class="logout">خروج</a>
         {% endif %}
         <button type="button" class="theme-toggle" id="theme-toggle" title="تغییر حالت روشن و تاریک">
@@ -90,6 +92,25 @@
     {% block content %}{% endblock %}
   </main>
   <footer>{{ SITE_NAME }} · دستیار پشتیبانی مبتنی بر سرویس</footer>
+  {% if current_user and call_popup_enabled %}
+  <div id="call-popup" class="call-popup" hidden>
+    <div class="call-popup-head">
+      <strong>تماس ورودی</strong>
+      <span id="call-popup-count" class="muted"></span>
+      <button type="button" id="call-popup-dismiss" class="call-popup-dismiss" title="بستن پاپ‌آپ این تماس">×</button>
+    </div>
+    <div class="call-popup-body">
+      <div class="call-popup-number" id="call-popup-number"></div>
+      <div class="call-popup-customer" id="call-popup-customer"></div>
+      <div class="muted" id="call-popup-queue"></div>
+      <div class="muted" id="call-popup-time"></div>
+    </div>
+    <form id="call-popup-form" method="post" action="">
+      <button type="submit" class="call-receive-btn">گرفتن تماس</button>
+    </form>
+  </div>
+  <script src="/static/calls.js" defer></script>
+  {% endif %}
   <script>
     (function () {
       var btn = document.getElementById("theme-toggle");

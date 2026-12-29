@@ -21,6 +21,14 @@
       <label class="field wide">نام گروه
         <input type="text" name="name" required placeholder="مثلاً کارشناس پشتیبانی">
       </label>
+      <label class="field wide">صف تماس (پاپ‌آپ تماس‌های ورودی این صف فقط برای اعضای گروه نمایش داده می‌شود)
+        <select name="call_queue_id">
+          <option value="0">— بدون صف تماس —</option>
+          {% for q in call_queues %}
+          <option value="{{ q.id }}">{{ q.name }} ({{ q.number }}){% if not q.active %} — غیرفعال{% endif %}</option>
+          {% endfor %}
+        </select>
+      </label>
     </div>
     <table class="perms-table">
       <thead><tr><th>منو</th><th>سطح دسترسی</th></tr></thead>
@@ -53,12 +61,20 @@
   <details class="group-box" {% if loop.first %}{% endif %}>
     <summary>
       <strong>{{ g.name }}</strong>
-      <span class="muted"> · {{ row.member_count }} کارمند</span>
+      <span class="muted"> · {{ row.member_count }} کارمند · صف تماس: {{ row.call_queue_label }}</span>
     </summary>
     <form method="post" action="/admin/groups/{{ g.id }}/update" class="form">
       <div class="form-grid">
         <label class="field wide">نام گروه
           <input type="text" name="name" value="{{ g.name }}" required>
+        </label>
+        <label class="field wide">صف تماس
+          <select name="call_queue_id">
+            <option value="0">— بدون صف تماس —</option>
+            {% for q in call_queues %}
+            <option value="{{ q.id }}" {% if g.call_queue_id == q.id %}selected{% endif %}>{{ q.name }} ({{ q.number }}){% if not q.active %} — غیرفعال{% endif %}</option>
+            {% endfor %}
+          </select>
         </label>
       </div>
       <table class="perms-table">

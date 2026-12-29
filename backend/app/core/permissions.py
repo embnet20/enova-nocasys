@@ -5,7 +5,7 @@ import json
 
 from sqlalchemy.orm import Session
 
-from ..models import Employee, UserGroup
+from ..models import CallQueue, Employee, UserGroup
 
 MENU_LABELS = {
     "dashboard": "داشبورد",
@@ -94,9 +94,26 @@ def group_rows(db: Session) -> list[dict]:
             "group": group,
             "perms": parse_permissions(group.permissions),
             "member_count": db.query(Employee).filter(Employee.group_id == group.id).count(),
+            "call_queue_label": call_queue_label(group),
         }
         for group in groups
     ]
+
+
+def call_queue_label(group: UserGroup | None) -> str:
+    queue = group.call_queue if group is not None else None
+    if queue is None:
+        return "—"
+    return f"{queue.name} ({queue.number})"
+
+
+def _clean_call_queue(db: Session, call_queue_id: int | None) -> int | None:
+    if not call_queue_id:
+        return None
+    queue = db.get(CallQueue, int(call_queue_id))
+    if queue is None:
+        raise ValueError("صف تماس انتخاب‌شده معتبر نیست")
+    return queue.id
 
 
 def _clean_name(name: str, db: Session, exclude_id: int | None = None) -> str:
@@ -111,10 +128,13 @@ def _clean_name(name: str, db: Session, exclude_id: int | None = None) -> str:
     return name
 
 
-def create_group(db: Session, name: str, perms: dict) -> UserGroup:
+def create_group(
+    db: Session, name: str, perms: dict, call_queue_id: int | None = None
+) -> UserGroup:
     group = UserGroup(
         name=_clean_name(name, db),
         permissions=dump_permissions(perms),
+        call_queue_id=_clean_call_queue(db, call_queue_id),
     )
     db.add(group)
     db.commit()
@@ -122,9 +142,16 @@ def create_group(db: Session, name: str, perms: dict) -> UserGroup:
     return group
 
 
-def update_group(db: Session, group: UserGroup, name: str, perms: dict) -> UserGroup:
+def update_group(
+    db: Session,
+    group: UserGroup,
+    name: str,
+    perms: dict,
+    call_queue_id: int | None = None,
+) -> UserGroup:
     group.name = _clean_name(name, db, exclude_id=group.id)
     group.permissions = dump_permissions(perms)
+    group.call_queue_id = _clean_call_queue(db, call_queue_id)
     db.commit()
     db.refresh(group)
     return group

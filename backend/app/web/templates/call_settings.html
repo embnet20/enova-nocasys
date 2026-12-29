@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}تنظیمات تماس — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>تنظیمات تماس</h1>
+  <span class="muted">صف‌های تماس ایزابل و وب‌سرویس دریافت تماس</span>
+  <a class="btn-ghost" href="/admin/groups">گروه‌های کاربری</a>
+</div>
+
+{% if saved %}<p class="ok box">تغییرات با موفقیت ذخیره شد.</p>{% endif %}
+{% if error %}<p class="error box">{{ error }}</p>{% endif %}
+
+<section class="panel">
+  <h2>وب‌سرویس دریافت تماس (Issabel Caller ID)</h2>
+  <p class="muted">
+    در ایزابل (یا دیال‌پلن) آدرس زیر را با پارامترهای <code>caller</code> (شماره تماس‌گیرنده) و
+    <code>queue</code> (شماره صف تماس) صدا بزنید. متد GET و POST (فرم یا JSON) پذیرفته می‌شود.
+    اگر تماس‌گیرنده مشتری سامانه باشد در پاپ‌آپ نشان داده می‌شود؛ در غیر این صورت «شماره ناشناس».
+  </p>
+  <div class="detail-grid" style="margin-bottom: 12px;">
+    <div class="wide"><span>آدرس وب‌سرویس</span><strong><code>{{ incoming_url }}</code></strong></div>
+    <div><span>پارامتر شماره تماس‌گیرنده</span><strong><code>caller</code></strong></div>
+    <div><span>پارامتر شماره صف</span><strong><code>queue</code></strong></div>
+    <div><span>پارامتر اختیاری شناسه یکتا</span><strong><code>uniqueid</code></strong></div>
+    <div><span>وضعیت توکن (CALL_API_KEY)</span><strong>{{ 'تنظیم شده؛ ارسال token الزامی است' if api_key_configured else 'تنظیم نشده؛ بدون توکن پذیرفته می‌شود' }}</strong></div>
+  </div>
+  <p class="muted">نمونه فراخوانی:</p>
+  <pre style="direction: ltr; text-align: left; overflow-x: auto; background: var(--surface-3); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;"><code>curl -X POST "{{ incoming_url }}?caller=09121234567&amp;queue=600{% if api_key_configured %}&amp;token=YOUR_TOKEN{% endif %}"</code></pre>
+</section>
+
+<section class="panel">
+  <h2>صف تماس جدید</h2>
+  <form method="post" action="/admin/call-settings/queues" class="form">
+    <div class="form-grid">
+      <label class="field">نام صف
+        <input type="text" name="name" required placeholder="مثلاً پشتیبانی فنی">
+      </label>
+      <label class="field">شماره صف در ایزابل
+        <input type="text" name="number" required placeholder="مثلاً 600">
+      </label>
+      <label class="field wide">توضیح
+        <input type="text" name="description" placeholder="اختیاری">
+      </label>
+    </div>
+    <div class="form-actions">
+      <button type="submit">افزودن صف تماس</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>صف‌های تماس</h2>
+  <p class="muted">
+    هر شماره صف در این بخش تعریف می‌شود و سپس در صفحهٔ «گروه‌های کاربری» به یک گروه اختصاص می‌یابد.
+    پاپ‌آپ تماس‌های هر صف فقط برای کارمندان گروه همان صف نمایش داده می‌شود؛ مدیر سامانه همهٔ صف‌ها را می‌بیند.
+  </p>
+  {% if queues %}
+  {% for queue in queues %}
+  <details class="group-box">
+    <summary>
+      <strong>{{ queue.name }}</strong>
+      <span class="muted"> · صف <code>{{ queue.number }}</code> · {{ 'فعال' if queue.active else 'غیرفعال' }}</span>
+      <span class="muted"> · گروه‌ها: {% if queue.groups %}{% for g in queue.groups %}{{ g.name }}{% if not loop.last %}، {% endif %}{% endfor %}{% else %}هیچ{% endif %}</span>
+    </summary>
+    <form method="post" action="/admin/call-settings/queues/{{ queue.id }}/update" class="form">
+      <div class="form-grid">
+        <label class="field">نام صف
+          <input type="text" name="name" value="{{ queue.name }}" required>
+        </label>
+        <label class="field">شماره صف در ایزابل
+          <input type="text" name="number" value="{{ queue.number }}" required>
+        </label>
+        <label class="field wide">توضیح
+          <input type="text" name="description" value="{{ queue.description }}">
+        </label>
+        <label class="check"><input type="checkbox" name="active" value="1" {% if queue.active %}checked{% endif %}> فعال</label>
+      </div>
+      <div class="form-actions">
+        <button type="submit">ذخیره صف</button>
+      </div>
+    </form>
+    <form method="post" action="/admin/call-settings/queues/{{ queue.id }}/delete" onsubmit="return confirm('این صف تماس حذف شود؟');">
+      <button type="submit" class="btn-danger">حذف صف</button>
+    </form>
+  </details>
+  {% endfor %}
+  {% else %}
+  <p class="empty">هنوز صف تماسی ثبت نشده است.</p>
+  {% endif %}
+</section>
+{% endblock %}

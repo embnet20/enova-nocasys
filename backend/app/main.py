@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
+from .api.calls import router as calls_router
 from .api.ip_manager import router as ip_manager_router
 from .api.tickets import router as tickets_router
 from .api.panels import router as panels_router
@@ -54,4 +55,5 @@ app.include_router(ip_manager_router)
 app.include_router(tickets_router)
 app.include_router(support_router)
 app.include_router(support_cases_router)
+app.include_router(calls_router)
 app.include_router(webhooks_router)
